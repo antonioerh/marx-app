@@ -22,6 +22,7 @@ CREATE TABLE IF NOT EXISTS operations (
     side TEXT NOT NULL CHECK (side IN ('BUY', 'SELL')),
     quantity INTEGER NOT NULL CHECK (quantity > 0),
     unit_price_cents INTEGER NOT NULL CHECK (unit_price_cents > 0),
+    total_value_cents INTEGER NOT NULL CHECK (total_value_cents > 0),
     executed_at TEXT NOT NULL
 ) STRICT;
 

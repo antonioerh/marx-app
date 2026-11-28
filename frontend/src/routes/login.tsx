@@ -1,66 +1,111 @@
-import { createFileRoute } from "@tanstack/react-router";
+import { Link, Navigate, createFileRoute, useNavigate } from "@tanstack/react-router";
 import {
-  ArrowDownRight,
   ArrowRight,
   ChartNoAxesCombined,
   CircleAlert,
   Eye,
   EyeOff,
-  FlaskConical,
   LoaderCircle,
 } from "lucide-react";
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useRef, useState, type FormEvent, type ReactNode } from "react";
+import { toast } from "sonner";
+import { useHydrated, useLogin, useSessionToken } from "@/hooks/use-auth";
+import { ApiError } from "@/lib/api/client";
 
 export const Route = createFileRoute("/login")({
   head: () => ({
-    meta: [
-      { title: "Entrar | MARX" },
-      { name: "description", content: "Tela de acesso ao ambiente de demonstração do MARX." },
-    ],
+    meta: [{ title: "Entrar | MARX" }, { name: "description", content: "Tela de acesso ao MARX." }],
   }),
-  component: LoginScreen,
+  component: LoginPage,
 });
+
+/** Rota /login: liga a tela ao backend e entra no dashboard após confirmar a sessão. */
+function LoginPage() {
+  const token = useSessionToken();
+  const navigate = useNavigate();
+  const loginMutation = useLogin();
+
+  if (token && !loginMutation.isPending && !loginMutation.isSuccess) {
+    return <Navigate to="/" replace />;
+  }
+
+  return (
+    <LoginScreen
+      authenticate={async (credentials) => {
+        const user = await loginMutation.mutateAsync(credentials);
+        toast.success(`Bem-vindo de volta, ${user.username}!`);
+        await navigate({ to: "/" });
+      }}
+      footer={
+        <p className="text-center text-sm text-muted-foreground">
+          Ainda não tem conta?{" "}
+          <Link to="/cadastro" className="font-medium text-primary hover:underline">
+            Criar conta
+          </Link>
+        </p>
+      }
+    />
+  );
+}
+
+/** Mensagem do erro de login: o motivo da API quando houver, senão uma mensagem genérica. */
+function loginErrorMessage(error: unknown) {
+  if (error instanceof ApiError) return `Não foi possível entrar. ${error.message}`;
+  return "Não foi possível entrar. Confere teus dados e tenta novamente.";
+}
 
 const inputStyle =
   "h-12 w-full rounded-xl border border-input bg-background/65 px-4 text-sm text-foreground placeholder:text-muted-foreground focus-visible:border-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring aria-invalid:border-primary";
 
-export function LoginScreen() {
+type Authenticate = (credentials: { username: string; password: string }) => Promise<void>;
+
+export function LoginScreen({
+  authenticate,
+  footer,
+}: {
+  authenticate?: Authenticate;
+  footer?: ReactNode;
+}) {
   const userRef = useRef<HTMLInputElement>(null);
   const passwordRef = useRef<HTMLInputElement>(null);
-  const timerRef = useRef<number | undefined>(undefined);
   const [showPassword, setShowPassword] = useState(false);
   const [invalidField, setInvalidField] = useState<"user" | "password" | null>(null);
-  const [status, setStatus] = useState<"idle" | "loading" | "preview">("idle");
-
-  useEffect(() => () => window.clearTimeout(timerRef.current), []);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  // Antes da hidratação o clique enviaria o formulário pelo navegador, sem passar pela API.
+  const hydrated = useHydrated();
 
   function clearFeedback() {
     setInvalidField(null);
-    setStatus((current) => (current === "preview" ? "idle" : current));
+    setError(null);
   }
 
-  function handleSubmit(event: FormEvent<HTMLFormElement>) {
+  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (status === "loading") return;
-    if (!userRef.current?.value.trim()) {
+    if (loading || !authenticate || !hydrated) return;
+    const username = userRef.current?.value.trim();
+    const password = passwordRef.current?.value;
+    if (!username) {
       setInvalidField("user");
       userRef.current?.focus();
       return;
     }
-    if (!passwordRef.current?.value.trim()) {
+    if (!password) {
       setInvalidField("password");
       passwordRef.current?.focus();
       return;
     }
-
-    setInvalidField(null);
+    clearFeedback();
     setShowPassword(false);
-    setStatus("loading");
-    // Visual preview only: no credentials are transmitted, stored or checked.
-    timerRef.current = window.setTimeout(() => {
+    setLoading(true);
+    try {
+      await authenticate({ username, password });
+    } catch (caught) {
+      setError(loginErrorMessage(caught));
+    } finally {
       if (passwordRef.current) passwordRef.current.value = "";
-      setStatus("preview");
-    }, 450);
+      setLoading(false);
+    }
   }
 
   return (
@@ -78,15 +123,11 @@ export function LoginScreen() {
               MARX
             </span>
           </div>
-          <span className="inline-flex items-center gap-2 rounded-full border border-border px-3 py-2 text-xs font-medium text-muted-foreground">
-            <FlaskConical className="size-3.5 text-primary" aria-hidden="true" />
-            Ambiente de teste
-          </span>
         </header>
 
         <div className="grid flex-1 items-center gap-8 py-9 sm:py-12 lg:grid-cols-[1.12fr_1fr] lg:gap-16">
           <section
-            aria-label="Prévia do MARX"
+            aria-label="Sobre o MARX"
             className="relative hidden min-h-[540px] flex-col justify-between overflow-hidden rounded-[2rem] border border-border bg-card p-9 lg:flex xl:p-12"
           >
             <div className="pointer-events-none absolute -top-24 -right-20 size-80 rounded-full bg-primary/10 blur-[90px]" />
@@ -101,47 +142,14 @@ export function LoginScreen() {
                 Acompanha teu patrimônio, tuas posições e o desempenho da carteira.
               </p>
             </div>
-            <div className="relative mt-8 overflow-hidden rounded-2xl border border-border bg-background/80 px-5 pt-5">
-              <div className="flex items-start justify-between gap-3">
-                <div>
-                  <p className="text-xs text-muted-foreground">Patrimônio simulado</p>
-                  <p className="mt-1 font-display text-2xl font-bold">R$ 1.010,00</p>
-                </div>
-                <ChartNoAxesCombined className="size-5 text-primary" aria-hidden="true" />
-              </div>
-              <svg
-                viewBox="0 0 360 90"
-                preserveAspectRatio="none"
-                className="mt-3 h-24 w-full text-primary"
-                aria-hidden="true"
-              >
-                <defs>
-                  <linearGradient id="marx-preview-gradient" x1="0" y1="0" x2="0" y2="1">
-                    <stop stopColor="currentColor" stopOpacity=".23" />
-                    <stop offset="1" stopColor="currentColor" stopOpacity="0" />
-                  </linearGradient>
-                </defs>
-                <path d="M0 27H360M0 57H360M0 87H360" stroke="currentColor" strokeOpacity=".12" />
-                <path
-                  d="M0 76L34 66L63 70L111 50L146 56L181 37L215 42L263 21L296 26L332 9L360 14V90H0Z"
-                  fill="url(#marx-preview-gradient)"
-                />
-                <path
-                  d="M0 76L34 66L63 70L111 50L146 56L181 37L215 42L263 21L296 26L332 9L360 14"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="2"
-                  strokeLinejoin="round"
-                  vectorEffect="non-scaling-stroke"
-                />
-              </svg>
-            </div>
+            <ChartNoAxesCombined
+              className="relative mt-8 size-14 text-primary"
+              aria-hidden="true"
+            />
           </section>
 
           <section aria-labelledby="login-title" className="mx-auto w-full max-w-md">
-            <p className="mb-3 text-xs font-bold tracking-[0.2em] text-primary uppercase">
-              Acesso · protótipo
-            </p>
+            <p className="mb-3 text-xs font-bold tracking-[0.2em] text-primary uppercase">Acesso</p>
             <h1
               id="login-title"
               className="font-display text-4xl font-bold tracking-tight sm:text-5xl"
@@ -149,7 +157,9 @@ export function LoginScreen() {
               Entra na tua conta
             </h1>
             <p className="mt-3 max-w-sm text-sm leading-relaxed text-muted-foreground sm:text-base">
-              Testa o formulário ou abre o dashboard com dados fictícios.
+              {authenticate
+                ? "Usa tuas credenciais para entrar."
+                : "O serviço de login ainda não está conectado."}
             </p>
 
             <form className="mt-8 space-y-5" onSubmit={handleSubmit} method="post" noValidate>
@@ -161,10 +171,9 @@ export function LoginScreen() {
                   ref={userRef}
                   id="login-user"
                   className={inputStyle}
-                  placeholder="Ex.: test"
-                  autoComplete="off"
+                  autoComplete="username"
                   required
-                  disabled={status === "loading"}
+                  disabled={loading || !authenticate}
                   aria-invalid={invalidField === "user"}
                   aria-describedby={invalidField === "user" ? "login-error" : undefined}
                   onChange={clearFeedback}
@@ -180,10 +189,9 @@ export function LoginScreen() {
                     id="login-password"
                     type={showPassword ? "text" : "password"}
                     className={inputStyle + " pr-14"}
-                    placeholder="Usa uma senha fictícia"
-                    autoComplete="off"
+                    autoComplete="current-password"
                     required
-                    disabled={status === "loading"}
+                    disabled={loading || !authenticate}
                     aria-invalid={invalidField === "password"}
                     aria-describedby={invalidField === "password" ? "login-error" : undefined}
                     onChange={clearFeedback}
@@ -191,7 +199,7 @@ export function LoginScreen() {
                   <button
                     type="button"
                     aria-label={showPassword ? "Ocultar senha" : "Mostrar senha"}
-                    disabled={status === "loading"}
+                    disabled={loading || !authenticate}
                     onClick={() => setShowPassword((shown) => !shown)}
                     className="absolute inset-y-0 right-1 my-1 grid w-10 place-items-center rounded-lg text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-ring"
                   >
@@ -216,10 +224,10 @@ export function LoginScreen() {
               )}
               <button
                 type="submit"
-                disabled={status === "loading"}
+                disabled={loading || !authenticate || !hydrated}
                 className="flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-gradient-red px-4 text-sm font-bold text-primary-foreground shadow-red transition-opacity hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ring disabled:opacity-70"
               >
-                {status === "loading" ? (
+                {loading ? (
                   <>
                     <LoaderCircle className="size-4 motion-safe:animate-spin" aria-hidden="true" />{" "}
                     Validando…
@@ -230,30 +238,17 @@ export function LoginScreen() {
                   </>
                 )}
               </button>
-              <div role="status" aria-live="polite">
-                {status === "preview" && (
-                  <p className="rounded-xl border border-border bg-card px-4 py-3 text-sm text-foreground">
-                    Campos preenchidos. O login real ainda não está conectado ao banco.
-                  </p>
-                )}
-              </div>
+              {error && (
+                <p role="alert" className="text-sm text-primary">
+                  {error}
+                </p>
+              )}
             </form>
-
-            <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-border pt-5">
-              <a
-                href="/"
-                className="inline-flex items-center gap-2 rounded-sm text-sm font-bold text-foreground hover:text-primary focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ring"
-              >
-                Abrir dashboard demo <ArrowDownRight className="size-4" aria-hidden="true" />
-              </a>
-              <span className="text-xs text-muted-foreground">Sem enviar dados</span>
-            </div>
+            {footer && <div className="mt-6">{footer}</div>}
           </section>
         </div>
 
-        <footer className="border-t border-border py-5 text-xs text-muted-foreground">
-          MARX · Protótipo de acesso. Não uses credenciais reais.
-        </footer>
+        <footer className="border-t border-border py-5 text-xs text-muted-foreground">MARX</footer>
       </div>
     </main>
   );

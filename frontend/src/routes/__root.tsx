@@ -11,6 +11,7 @@ import {
 import { useEffect, type ReactNode } from "react";
 
 import appCss from "../styles.css?url";
+import { Toaster } from "../components/ui/sonner";
 import { reportRuntimeError } from "../lib/error-reporting";
 
 function NotFoundComponent() {
@@ -81,13 +82,13 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
     meta: [
       { charSet: "utf-8" },
       { name: "viewport", content: "width=device-width, initial-scale=1" },
-      { title: "MARX — Open Finance" },
-      { name: "description", content: "Transparência dos seus investimentos via Open Finance." },
+      { title: "MARX — Carteira de investimentos" },
+      { name: "description", content: "Acompanhe sua carteira de investimentos." },
       { name: "author", content: "MARX" },
-      { property: "og:title", content: "MARX — Open Finance" },
+      { property: "og:title", content: "MARX — Carteira de investimentos" },
       {
         property: "og:description",
-        content: "Transparência dos seus investimentos via Open Finance.",
+        content: "Acompanhe sua carteira de investimentos.",
       },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },
@@ -132,6 +133,7 @@ function RootComponent() {
     <QueryClientProvider client={queryClient}>
       {/* Required: nested routes render here. Removing <Outlet /> breaks all child routes. */}
       <Outlet />
+      <Toaster position="top-center" richColors closeButton />
     </QueryClientProvider>
   );
 }
