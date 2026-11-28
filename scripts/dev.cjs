@@ -54,4 +54,3 @@ process.on("SIGTERM", () => stop(143));
 
 start("Backend", [join(backend, "server.js")], backend);
 start("Frontend", [vite, "dev", "--host", "127.0.0.1", "--port", frontPort, "--strictPort"], frontend);
-
