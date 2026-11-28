@@ -4,6 +4,7 @@ const dotenv = require("dotenv");
 const path = require("node:path");
 const { openDatabase } = require("./db/connection");
 const { executeOperation, listOperations } = require("./operations");
+const { createAuthenticate, registerAuthRoutes } = require("./auth");
 
 dotenv.config({ path: path.resolve(__dirname, "..", ".env"), quiet: true });
 
@@ -72,7 +73,13 @@ function createApp({
   }));
   app.use(express.json({ limit: "100kb" }));
 
-  const operationAuthentication = authenticate || ((_req, _res, next) => next());
+  // Com banco e sem middleware injetado (testes), usa a autenticação real por token Bearer.
+  const sessionAuthentication = authenticate || (database ? createAuthenticate(database, { now }) : null);
+  const operationAuthentication = sessionAuthentication || ((_req, _res, next) => next());
+  const requireDatabase = () => {
+    if (!database) throw httpError(503, "Banco de dados indisponível.");
+    return database;
+  };
 
   function operationContext(req) {
     if (!database) throw httpError(503, "Banco de dados indisponível.");
@@ -149,6 +156,13 @@ function createApp({
       throw httpError(400, "startDate não pode ser posterior a endDate.");
     }
     res.json(await brapiRequest("dividends", { symbols: symbols.join(","), startDate, endDate }));
+  });
+
+  registerAuthRoutes(app, {
+    database,
+    authenticate: sessionAuthentication || ((_req, _res, next) => next(httpError(503, "Banco de dados indisponível."))),
+    now,
+    requireDatabase,
   });
 
   app.post("/api/operations/buy", operationAuthentication, (req, res) => {

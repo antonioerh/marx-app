@@ -20,7 +20,7 @@ bloquear o script do npm. Use Ctrl+C para parar os dois servidores.
 `npm run dev:frontend`, `npm run dev:backend` e `npm run build` também
 estão disponíveis. Para usar outra porta no frontend, defina `FRONTEND_PORT`.
 Ao iniciar somente o backend pela primeira vez, execute `npm run db:init` antes.
-O frontend e a API sobem juntos, mas o login ainda é visual e não consulta o banco.
+O frontend e a API sobem juntos. Crie uma conta em http://127.0.0.1:5173/cadastro.
 
 ## Operações simuladas
 
@@ -77,8 +77,23 @@ continuam independentes do SQLite.
 - **CORS:** o backend já aceita qualquer porta de `localhost`/`127.0.0.1`. Para outra origem,
   defina `CORS_ORIGINS` no `.env` da raiz.
 
+## Autenticação
+
+- **Rotas:** `POST /api/auth/register` e `POST /api/auth/login` recebem
+  `{ "username": "...", "password": "..." }` e devolvem `{ token, user }`.
+  `GET /api/auth/me` e `POST /api/auth/logout` exigem `Authorization: Bearer <token>`.
+- **Regras:** usuário com 3 a 32 caracteres (letras, números, `.`, `-`, `_`), sem diferenciar
+  maiúsculas; senha com pelo menos 8 caracteres. Cada conta nova ganha uma carteira simulada
+  com R$ 10.000,00.
+- **Segurança:** senhas salvas com `scrypt` e sal; o token é salvo no banco apenas como hash
+  SHA-256 e expira em 7 dias. O middleware preenche `req.user.id`, usado pelas rotas de
+  operações. Login errado sempre responde "Usuário ou senha inválidos.".
+- **Frontend:** `/login` e `/cadastro` usam `hooks/use-auth.ts`; o token fica no
+  `localStorage` (`lib/api/session.ts`). O dashboard (`/`) é protegido por `RequireAuth`:
+  sem sessão redireciona para `/login`, e um token expirado é descartado automaticamente.
+
 ## Integração com o backend
 
 - Dashboard: adapte a resposta da API ao tipo `DashboardData` e passe os dados ao `DashboardScreen`. Sem dados, o painel exibe estados vazios. Retornos são frações: `0.05` significa 5%. O backend deve devolver só os dados da sessão autorizada.
-- Login: passe uma função assíncrona `authenticate` ao `LoginScreen`; ela deve autenticar na API e confirmar a sessão antes de navegar. Até a integração, a entrada permanece desabilitada.
+- Login: a rota `/login` passa ao `LoginScreen` a função `authenticate`, que autentica na API e confirma a sessão antes de navegar. Sem `authenticate` (testes), a entrada fica desabilitada.
 - Dados fictícios são usados apenas em testes automatizados.
