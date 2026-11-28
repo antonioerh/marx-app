@@ -81,13 +81,13 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
     meta: [
       { charSet: "utf-8" },
       { name: "viewport", content: "width=device-width, initial-scale=1" },
-      { title: "MARX — Open Finance" },
-      { name: "description", content: "Transparência dos seus investimentos via Open Finance." },
+      { title: "MARX — Carteira de investimentos" },
+      { name: "description", content: "Acompanhe sua carteira de investimentos." },
       { name: "author", content: "MARX" },
-      { property: "og:title", content: "MARX — Open Finance" },
+      { property: "og:title", content: "MARX — Carteira de investimentos" },
       {
         property: "og:description",
-        content: "Transparência dos seus investimentos via Open Finance.",
+        content: "Acompanhe sua carteira de investimentos.",
       },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },

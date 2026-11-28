@@ -9,13 +9,13 @@ const { DatabaseSync } = require("node:sqlite");
 function fixture(t) {
   const dir = mkdtempSync(join(tmpdir(), "marx-db-test-"));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
-  const files = ["init.js", "schema.sql", "001-users.sql", "seed-demo.sql"];
+  const files = ["init.js", "schema.sql", "001-users.sql"];
   for (const file of files) copyFileSync(join(__dirname, file), join(dir, file));
   const run = (...args) => spawnSync(process.execPath, [join(dir, "init.js"), ...args], { encoding: "utf8" });
   return { dir, files, run, local: join(dir, "marx-local.sqlite"), demo: join(dir, "marx-demo.sqlite") };
 }
 
-test("o padrão cria só o banco vazio, e a demo precisa ser solicitada", (t) => {
+test("o inicializador cria só o banco vazio e não aceita dados de demonstração", (t) => {
   const { run, local, demo } = fixture(t);
   const result = run();
   assert.equal(result.status, 0, result.stderr);
@@ -28,17 +28,28 @@ test("o padrão cria só o banco vazio, e a demo precisa ser solicitada", (t) =>
   } finally {
     db.close();
   }
-  const original = readFileSync(local);
-  assert.equal(run("--empty").status, 0);
-  const demoResult = run("--demo");
-  assert.equal(demoResult.status, 0, demoResult.stderr);
-  assert.deepEqual(readFileSync(local), original);
-  const demoDb = new DatabaseSync(demo, { readOnly: true });
+  const invalid = run("--demo");
+  assert.equal(invalid.status, 1);
+  assert.match(invalid.stderr, /Uso:/);
+  assert.equal(existsSync(demo), false);
+});
+
+test("reinicializar não altera um banco que já tem registros", (t) => {
+  const { run, local } = fixture(t);
+  const created = run();
+  assert.equal(created.status, 0, created.stderr);
+  const db = new DatabaseSync(local);
   try {
-    assert.equal(demoDb.prepare("SELECT COUNT(*) AS total FROM operations").get().total, 3);
+    const sql = readFileSync(join(__dirname, "test-fixtures", "seed-portfolio.sql"), "utf8");
+    db.exec(sql);
+    assert.equal(db.prepare("SELECT COUNT(*) AS total FROM operations").get().total, 3);
   } finally {
-    demoDb.close();
+    db.close();
   }
+  const original = readFileSync(local);
+  const existing = run("--empty");
+  assert.equal(existing.status, 0, existing.stderr);
+  assert.deepEqual(readFileSync(local), original);
 });
 
 test("falha no SQL não deixa arquivo parcial e permite tentar de novo", (t) => {
