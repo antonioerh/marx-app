@@ -3,7 +3,12 @@ import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useState, type ReactNode } from "react";
 import { toast } from "sonner";
 import { RequireAuth } from "@/components/require-auth";
+import { TradePanel } from "@/components/trade-panel";
 import { useLogout } from "@/hooks/use-auth";
+import { useAssets, useOperations, useTrade, useWallet } from "@/hooks/use-wallet";
+import type { User as SessionUser } from "@/lib/api/auth";
+import { errorMessage } from "@/lib/api/client";
+import { toDashboardData } from "@/lib/dashboard-adapter";
 import {
   Area,
   AreaChart,
@@ -62,13 +67,100 @@ function DashboardPage() {
   return (
     <RequireAuth>
       {(user) => (
-        <DashboardScreen
+        <ConnectedDashboard
+          user={user}
           onLogout={() => void handleLogout()}
           loggingOut={logoutMutation.isPending}
-          dashboard={{ ...emptyDashboard, profile: { name: user.username } }}
         />
       )}
     </RequireAuth>
+  );
+}
+
+/** Busca carteira, operações e ativos na API e entrega ao DashboardScreen. */
+function ConnectedDashboard({
+  user,
+  onLogout,
+  loggingOut,
+}: {
+  user: SessionUser;
+  onLogout: () => void;
+  loggingOut: boolean;
+}) {
+  const wallet = useWallet();
+  const operations = useOperations();
+  const assets = useAssets();
+  const tradeMutation = useTrade();
+
+  const loaded = wallet.data && operations.data;
+  const dashboard = loaded ? toDashboardData(wallet.data, operations.data, user) : undefined;
+  const failure = wallet.error ?? operations.error;
+
+  let status: ReactNode = null;
+  if (!loaded && failure) {
+    status = (
+      <div
+        role="alert"
+        className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-primary/40 bg-primary/10 px-4 py-3 text-sm"
+      >
+        <span>Não foi possível carregar sua carteira. {errorMessage(failure)}</span>
+        <Button
+          size="sm"
+          onClick={() => {
+            void wallet.refetch();
+            void operations.refetch();
+          }}
+          disabled={wallet.isFetching || operations.isFetching}
+        >
+          Tentar novamente
+        </Button>
+      </div>
+    );
+  } else if (!loaded) {
+    status = (
+      <p role="status" className="text-sm text-muted-foreground">
+        Carregando sua carteira…
+      </p>
+    );
+  } else if (failure) {
+    status = (
+      <p role="alert" className="text-sm text-primary">
+        Mostrando os últimos dados carregados. {errorMessage(failure)}
+      </p>
+    );
+  }
+
+  return (
+    <DashboardScreen
+      dashboard={dashboard}
+      status={status}
+      onLogout={onLogout}
+      loggingOut={loggingOut}
+      tradePanel={
+        wallet.data ? (
+          <TradePanel
+            assets={assets.data}
+            assetsLoading={assets.isPending}
+            assetsError={assets.error}
+            cashBalanceCents={wallet.data.wallet.cashBalanceCents}
+            positions={wallet.data.positions}
+            submitting={tradeMutation.isPending}
+            onTrade={async (input) => {
+              try {
+                const result = await tradeMutation.mutateAsync(input);
+                toast.success(
+                  `${input.side === "BUY" ? "Compra" : "Venda"} de ${input.quantity} ${input.ticker} concluída.`,
+                );
+                return result;
+              } catch (error) {
+                toast.error(errorMessage(error));
+                throw error;
+              }
+            }}
+          />
+        ) : null
+      }
+    />
   );
 }
 
@@ -133,12 +225,15 @@ export function DashboardScreen({
   status,
   onLogout,
   loggingOut = false,
+  tradePanel,
 }: {
-  dashboard?: DashboardData;
+  dashboard?: DashboardData | undefined;
   /** Substitui o aviso padrão de dados indisponíveis (carregando, erro). */
   status?: ReactNode;
   onLogout?: () => void;
   loggingOut?: boolean;
+  /** Formulário de compra e venda, exibido nas abas Início e Carteira. */
+  tradePanel?: ReactNode;
 }) {
   const {
     total,
@@ -505,6 +600,14 @@ export function DashboardScreen({
             </section>
           </div>
         )}
+
+        {tab === 0 && tradePanel && (
+          <div className="mt-8 animate-rise md:max-w-[calc(100%-324px)] xl:max-w-[calc(100%-400px)]">
+            {tradePanel}
+          </div>
+        )}
+
+        {tab === 1 && tradePanel && <div className="mt-6 animate-rise md:mt-8">{tradePanel}</div>}
 
         {tab === 1 && (
           <div className="mt-6 space-y-6 animate-rise md:mt-8 md:grid md:grid-cols-2 md:gap-6 md:space-y-0">
