@@ -19,7 +19,21 @@ bloquear o script do npm. Use Ctrl+C para parar os dois servidores.
 
 `npm run dev:frontend`, `npm run dev:backend` e `npm run build` também
 estão disponíveis. Para usar outra porta no frontend, defina `FRONTEND_PORT`.
+Ao iniciar somente o backend pela primeira vez, execute `npm run db:init` antes.
 O frontend e a API sobem juntos, mas o login ainda é visual e não consulta o banco.
+
+## Operações simuladas
+
+O backend oferece `POST /api/operations/buy`, `POST /api/operations/sell` e
+`GET /api/operations`. Compra e venda recebem `{ "ticker": "ATIVOA",
+"quantity": 2 }`; a quantidade é inteira e o preço de execução vem do preço de
+referência cadastrado em `assets`. Saldo e operações são gravados na mesma
+transação SQLite, e o histórico é filtrado pela carteira do usuário autenticado.
+
+O login ainda não está integrado ao servidor. Até a integração, as rotas
+financeiras recusam chamadas sem uma sessão de autenticação; o middleware deverá
+preencher `req.user.id` ou `req.session.userId`. Não envie o ID da carteira no
+corpo da requisição.
 
 ## Backend de cotações (brapi)
 
@@ -44,7 +58,8 @@ A resposta preserva o formato da API v2, como `results[0].data.regularMarketPric
 
 Os tickers públicos de teste funcionam sem chave. Para outros ativos, defina `BRAPI_API_KEY` no arquivo `.env` da raiz (use `.env.example` como referência) ou na variável de ambiente do processo. O nome legado `API_KEY` também é aceito. A chave é lida somente pelo backend. Não inclua a chave no frontend, no Git ou em mensagens. Se usar o script de diagnóstico Python separado, forneça a chave pela variável de ambiente, não pelo código.
 
-Referência: [documentação da brapi](https://brapi.dev/docs). O SQLite ainda não está conectado à API de cotações.
+Referência: [documentação da brapi](https://brapi.dev/docs). As rotas de cotações
+continuam independentes do SQLite.
 
 ## Integração com o backend
 

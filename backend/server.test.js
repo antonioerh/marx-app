@@ -1,7 +1,24 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const { once } = require("node:events");
+const { readFileSync } = require("node:fs");
+const { join } = require("node:path");
+const { DatabaseSync } = require("node:sqlite");
 const { createApp, parseSymbols } = require("./server");
+
+function financialDatabase() {
+  const db = new DatabaseSync(":memory:", { enableForeignKeyConstraints: true });
+  db.exec(readFileSync(join(__dirname, "db", "schema.sql"), "utf8"));
+  db.exec(readFileSync(join(__dirname, "db", "001-users.sql"), "utf8"));
+  db.prepare("INSERT INTO wallets VALUES (?, ?, ?, ?)").run("wallet-alice", "Alice", 10_000, 10_000);
+  db.prepare("INSERT INTO wallets VALUES (?, ?, ?, ?)").run("wallet-bob", "Bob", 4_000, 4_000);
+  db.prepare("INSERT INTO users (id, username, password_hash, wallet_id) VALUES (?, ?, ?, ?)")
+    .run("alice", "alice", "test-hash", "wallet-alice");
+  db.prepare("INSERT INTO users (id, username, password_hash, wallet_id) VALUES (?, ?, ?, ?)")
+    .run("bob", "bob", "test-hash", "wallet-bob");
+  db.prepare("INSERT INTO assets VALUES (?, ?, ?)").run("ATIVOA", "Ativo A", 1_250);
+  return db;
+}
 
 async function localUrl(t, options = {}) {
   const server = createApp({ baseUrl: "https://brapi.dev/api/", token: "", corsOrigins: [], ...options }).listen(0, "127.0.0.1");
@@ -12,6 +29,78 @@ async function localUrl(t, options = {}) {
 
 test("normaliza tickers e elimina duplicados", () => {
   assert.deepEqual(parseSymbols(" petr4,VALE3,petr4,^bvsp,../../etc "), ["PETR4", "VALE3", "^BVSP"]);
+});
+
+test("rotas de compra e venda atualizam saldo, posição e histórico autenticados", async (t) => {
+  const database = financialDatabase();
+  t.after(() => database.close());
+  const authenticate = (req, _res, next) => {
+    req.user = { id: req.header("x-test-user") || "alice" };
+    next();
+  };
+  let timestamp = Date.parse("2026-11-28T12:00:00.000Z");
+  const now = () => new Date(timestamp += 1_000);
+  const url = await localUrl(t, { database, authenticate, now });
+
+  const purchase = await fetch(url + "/api/operations/buy", {
+    method: "POST", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ ticker: "ativoa", quantity: 4 }),
+  });
+  assert.equal(purchase.status, 201);
+  const purchased = await purchase.json();
+  assert.equal(purchased.balanceCents, 5_000);
+  assert.equal(purchased.positionQuantity, 4);
+  assert.equal(purchased.operation.totalValueCents, 5_000);
+
+  const sale = await fetch(url + "/api/operations/sell", {
+    method: "POST", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ ticker: "ATIVOA", quantity: 1 }),
+  });
+  assert.equal(sale.status, 201);
+  const sold = await sale.json();
+  assert.equal(sold.balanceCents, 6_250);
+  assert.equal(sold.positionQuantity, 3);
+
+  const history = await fetch(url + "/api/operations");
+  assert.equal(history.status, 200);
+  const { operations } = await history.json();
+  assert.equal(operations.length, 2);
+  assert.equal(operations[0].type, "SELL");
+  assert.equal(operations[1].type, "BUY");
+
+  const bobHistory = await fetch(url + "/api/operations", { headers: { "x-test-user": "bob" } });
+  assert.deepEqual((await bobHistory.json()).operations, []);
+});
+
+test("rotas recusam operações inválidas e não autenticadas sem movimentação parcial", async (t) => {
+  const database = financialDatabase();
+  t.after(() => database.close());
+  const url = await localUrl(t, {
+    database,
+    authenticate: (req, _res, next) => { req.user = { id: "alice" }; next(); },
+  });
+
+  for (const body of [
+    { ticker: "ATIVOA", quantity: 0 },
+    { ticker: "ATIVOA", quantity: 1.5 },
+    { ticker: "ATIVOA", quantity: 9 },
+  ]) {
+    const response = await fetch(url + "/api/operations/buy", {
+      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
+    });
+    assert.ok([400, 409].includes(response.status));
+  }
+  const unavailableSale = await fetch(url + "/api/operations/sell", {
+    method: "POST", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ ticker: "ATIVOA", quantity: 1 }),
+  });
+  assert.equal(unavailableSale.status, 409);
+  assert.equal(database.prepare("SELECT cash_balance_cents FROM wallets WHERE id = 'wallet-alice'").get().cash_balance_cents, 10_000);
+  assert.equal(database.prepare("SELECT COUNT(*) AS count FROM operations").get().count, 0);
+
+  const noAuthUrl = await localUrl(t, { database });
+  const unauthenticated = await fetch(noAuthUrl + "/api/operations");
+  assert.equal(unauthenticated.status, 401);
 });
 
 test("as três rotas usam os caminhos e parâmetros v2; a chave nunca aparece na resposta", async (t) => {
