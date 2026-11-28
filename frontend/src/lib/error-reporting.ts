@@ -24,7 +24,7 @@ declare global {
   }
 }
 
-export function reportLovableError(error: unknown, context: Record<string, unknown> = {}) {
+export function reportRuntimeError(error: unknown, context: Record<string, unknown> = {}) {
   if (typeof window === "undefined") return;
   window.__lovableEvents?.captureException?.(
     error,
@@ -68,6 +68,3 @@ function describeThrown(error: unknown): string {
     return String(error);
   }
 }
-
-// Mesmo comportamento, nome usado na versão em frontend/src/lib/error-reporting.ts.
-export const reportRuntimeError = reportLovableError;
