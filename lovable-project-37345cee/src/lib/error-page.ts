@@ -1,34 +1,30 @@
-/** HTML estático de fallback quando a renderização no servidor falha. */
 export function renderErrorPage(): string {
   return `<!doctype html>
-<html lang="pt-BR">
+<html lang="en">
   <head>
     <meta charset="utf-8" />
+    <title>This page didn't load</title>
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Erro — MARX</title>
     <style>
-      :root { color-scheme: light dark; }
-      body {
-        margin: 0; min-height: 100vh; display: flex; align-items: center; justify-content: center;
-        font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
-        background: #0b0b0c; color: #f4f4f5; padding: 16px;
-      }
-      @media (prefers-color-scheme: light) { body { background: #ffffff; color: #18181b; } }
-      main { max-width: 28rem; text-align: center; }
-      h1 { font-size: 1.25rem; margin: 0 0 .5rem; }
-      p { margin: 0 0 1.5rem; opacity: .7; font-size: .875rem; }
-      a { display: inline-block; padding: .5rem 1rem; border-radius: .375rem;
-          background: currentColor; text-decoration: none; }
-      a span { color: #0b0b0c; }
-      @media (prefers-color-scheme: light) { a span { color: #ffffff; } }
+      body { font: 15px/1.5 system-ui, -apple-system, sans-serif; background: #fafafa; color: #111; display: grid; place-items: center; min-height: 100vh; margin: 0; padding: 1.5rem; }
+      .card { max-width: 28rem; width: 100%; text-align: center; padding: 2rem; }
+      h1 { font-size: 1.25rem; margin: 0 0 0.5rem; }
+      p { color: #4b5563; margin: 0 0 1.5rem; }
+      .actions { display: flex; gap: 0.5rem; justify-content: center; flex-wrap: wrap; }
+      a, button { padding: 0.5rem 1rem; border-radius: 0.375rem; font: inherit; cursor: pointer; text-decoration: none; border: 1px solid transparent; }
+      .primary { background: #111; color: #fff; }
+      .secondary { background: #fff; color: #111; border-color: #d1d5db; }
     </style>
   </head>
   <body>
-    <main>
-      <h1>Esta página não carregou</h1>
-      <p>Algo deu errado do nosso lado. Tente recarregar ou volte para o início.</p>
-      <a href="/"><span>Voltar ao início</span></a>
-    </main>
+    <div class="card">
+      <h1>This page didn't load</h1>
+      <p>Something went wrong on our end. You can try refreshing or head back home.</p>
+      <div class="actions">
+        <button class="primary" onclick="location.reload()">Try again</button>
+        <a class="secondary" href="/">Go home</a>
+      </div>
+    </div>
   </body>
 </html>`;
 }
