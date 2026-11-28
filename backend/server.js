@@ -2,6 +2,10 @@ const express = require("express");
 const cors = require("cors");
 const dotenv = require("dotenv");
 const path = require("node:path");
+const { openDatabase } = require("./db/connection");
+const { executeOperation, listOperations } = require("./operations");
+const { createAuthenticate, registerAuthRoutes } = require("./auth");
+const { getWalletSummary, listAssets } = require("./wallet");
 
 dotenv.config({ path: path.resolve(__dirname, "..", ".env"), quiet: true });
 
@@ -56,6 +60,9 @@ function createApp({
   token = process.env.BRAPI_API_KEY || process.env.BRAPI_TOKEN || process.env.API_KEY || "",
   baseUrl = process.env.BRAPI_BASE_URL || BRAPI_URL,
   corsOrigins = (process.env.CORS_ORIGINS || "").split(",").map((origin) => origin.trim()).filter(Boolean),
+  database = null,
+  authenticate = null,
+  now = () => new Date(),
 } = {}) {
   const app = express();
   const base = new URL(baseUrl.endsWith("/") ? baseUrl : baseUrl + "/");
@@ -66,6 +73,23 @@ function createApp({
     ))),
   }));
   app.use(express.json({ limit: "100kb" }));
+
+  // Com banco e sem middleware injetado (testes), usa a autenticação real por token Bearer.
+  const sessionAuthentication = authenticate || (database ? createAuthenticate(database, { now }) : null);
+  const operationAuthentication = sessionAuthentication || ((_req, _res, next) => next());
+  const requireDatabase = () => {
+    if (!database) throw httpError(503, "Banco de dados indisponível.");
+    return database;
+  };
+
+  function operationContext(req) {
+    if (!database) throw httpError(503, "Banco de dados indisponível.");
+    const userId = req.authenticatedUserId ?? req.user?.id ?? req.session?.userId;
+    if (typeof userId !== "string" || userId.trim() === "") {
+      throw httpError(401, "Autenticação necessária para operar a carteira.");
+    }
+    return userId.trim();
+  }
 
   async function brapiRequest(endpoint, params) {
     const url = new URL(`v2/stocks/${endpoint}`, base);
@@ -135,6 +159,36 @@ function createApp({
     res.json(await brapiRequest("dividends", { symbols: symbols.join(","), startDate, endDate }));
   });
 
+  registerAuthRoutes(app, {
+    database,
+    authenticate: sessionAuthentication || ((_req, _res, next) => next(httpError(503, "Banco de dados indisponível."))),
+    now,
+    requireDatabase,
+  });
+
+  app.post("/api/operations/buy", operationAuthentication, (req, res) => {
+    const result = executeOperation(database, operationContext(req), req.body, "BUY", { now });
+    res.status(201).json(result);
+  });
+
+  app.post("/api/operations/sell", operationAuthentication, (req, res) => {
+    const result = executeOperation(database, operationContext(req), req.body, "SELL", { now });
+    res.status(201).json(result);
+  });
+
+  app.get("/api/assets", (_req, res) => {
+    res.json({ assets: listAssets(requireDatabase()) });
+  });
+
+  app.get("/api/wallet", operationAuthentication, (req, res) => {
+    res.json(getWalletSummary(requireDatabase(), operationContext(req)));
+  });
+
+  app.get("/api/operations", operationAuthentication, (req, res) => {
+    const operations = listOperations(database, operationContext(req));
+    res.json({ operations });
+  });
+
   app.use((error, _req, res, _next) => {
     const status = Number.isInteger(error.status) && error.status >= 400 && error.status < 600 ? error.status : 500;
     const message = error.type === "entity.parse.failed" ? "JSON inválido." : (
@@ -150,7 +204,13 @@ const app = createApp();
 if (require.main === module) {
   const port = Number(process.env.PORT || process.env.port || 3000);
   const host = process.env.HOST || "127.0.0.1";
-  app.listen(port, host, () => console.log(`Backend rodando em http://${host}:${port}`));
+  const database = openDatabase();
+  const server = createApp({ database }).listen(port, host, () => {
+    console.log(`Backend rodando em http://${host}:${port}`);
+  });
+  const shutdown = () => server.close(() => database.close());
+  process.once("SIGINT", shutdown);
+  process.once("SIGTERM", shutdown);
 }
 
 module.exports = { app, createApp, parseSymbols };
