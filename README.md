@@ -61,6 +61,22 @@ Os tickers públicos de teste funcionam sem chave. Para outros ativos, defina `B
 Referência: [documentação da brapi](https://brapi.dev/docs). As rotas de cotações
 continuam independentes do SQLite.
 
+## Comunicação entre frontend e API
+
+- **URL da API:** `frontend/.env` com `VITE_API_URL` (modelo em `frontend/.env.example`).
+  Sem o arquivo, o frontend usa `http://127.0.0.1:3000`. O Vite só lê o `.env` ao iniciar:
+  reinicie o `npm run dev` depois de alterar. Variáveis `VITE_` vão para o navegador, então
+  nunca coloque chaves nelas (a `BRAPI_API_KEY` fica no `.env` da raiz, lido só pelo backend).
+- **Cliente HTTP:** `frontend/src/lib/api/client.ts` é o único lugar que chama `fetch`.
+  `request<T>(path, { method, body })` envia JSON, inclui o token da sessão e devolve o corpo.
+- **Erros:** toda falha vira `ApiError` (`status` + `message`). O `message` vem do
+  `{ "error": "..." }` do backend; sem resposta (backend desligado), o `status` é `0`.
+  Use `errorMessage(error)` para exibir na tela. Consultas com erro 4xx não são repetidas.
+- **Funções por recurso:** `frontend/src/lib/api/*.ts` (`health`, `auth`, `wallet`).
+  Componentes chamam essas funções via React Query, nunca a URL direto.
+- **CORS:** o backend já aceita qualquer porta de `localhost`/`127.0.0.1`. Para outra origem,
+  defina `CORS_ORIGINS` no `.env` da raiz.
+
 ## Integração com o backend
 
 - Dashboard: adapte a resposta da API ao tipo `DashboardData` e passe os dados ao `DashboardScreen`. Sem dados, o painel exibe estados vazios. Retornos são frações: `0.05` significa 5%. O backend deve devolver só os dados da sessão autorizada.
