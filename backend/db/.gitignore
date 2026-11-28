@@ -4,3 +4,4 @@
 *.sqlite-journal
 
 .init-*/
+.init-test-*/

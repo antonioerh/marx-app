@@ -2,12 +2,11 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const { spawnSync } = require("node:child_process");
 const { copyFileSync, existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } = require("node:fs");
-const { tmpdir } = require("node:os");
 const { join } = require("node:path");
 const { DatabaseSync } = require("node:sqlite");
 
 function fixture(t) {
-  const dir = mkdtempSync(join(tmpdir(), "marx-db-test-"));
+  const dir = mkdtempSync(join(__dirname, ".init-test-"));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   const files = ["init.js", "schema.sql", "001-users.sql", "seed-demo.sql"];
   for (const file of files) copyFileSync(join(__dirname, file), join(dir, file));
