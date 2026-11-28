@@ -1,0 +1,2 @@
+# Frontend formatting uses LF on every platform.
+/frontend/** text=auto eol=lf
