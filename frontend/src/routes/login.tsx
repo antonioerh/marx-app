@@ -1,4 +1,4 @@
-import { createFileRoute } from "@tanstack/react-router";
+import { Link, Navigate, createFileRoute, useNavigate } from "@tanstack/react-router";
 import {
   ArrowRight,
   ChartNoAxesCombined,
@@ -7,31 +7,75 @@ import {
   EyeOff,
   LoaderCircle,
 } from "lucide-react";
-import { useRef, useState, type FormEvent } from "react";
+import { useRef, useState, type FormEvent, type ReactNode } from "react";
+import { toast } from "sonner";
+import { useLogin, useSessionToken } from "@/hooks/use-auth";
+import { ApiError } from "@/lib/api/client";
 
 export const Route = createFileRoute("/login")({
   head: () => ({
     meta: [{ title: "Entrar | MARX" }, { name: "description", content: "Tela de acesso ao MARX." }],
   }),
-  component: LoginScreen,
+  component: LoginPage,
 });
+
+/** Rota /login: liga a tela ao backend e entra no dashboard após confirmar a sessão. */
+function LoginPage() {
+  const token = useSessionToken();
+  const navigate = useNavigate();
+  const loginMutation = useLogin();
+
+  if (token && !loginMutation.isPending && !loginMutation.isSuccess) {
+    return <Navigate to="/" replace />;
+  }
+
+  return (
+    <LoginScreen
+      authenticate={async (credentials) => {
+        const user = await loginMutation.mutateAsync(credentials);
+        toast.success(`Bem-vindo de volta, ${user.username}!`);
+        await navigate({ to: "/" });
+      }}
+      footer={
+        <p className="text-center text-sm text-muted-foreground">
+          Ainda não tem conta?{" "}
+          <Link to="/cadastro" className="font-medium text-primary hover:underline">
+            Criar conta
+          </Link>
+        </p>
+      }
+    />
+  );
+}
+
+/** Mensagem do erro de login: o motivo da API quando houver, senão uma mensagem genérica. */
+function loginErrorMessage(error: unknown) {
+  if (error instanceof ApiError) return `Não foi possível entrar. ${error.message}`;
+  return "Não foi possível entrar. Confere teus dados e tenta novamente.";
+}
 
 const inputStyle =
   "h-12 w-full rounded-xl border border-input bg-background/65 px-4 text-sm text-foreground placeholder:text-muted-foreground focus-visible:border-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring aria-invalid:border-primary";
 
 type Authenticate = (credentials: { username: string; password: string }) => Promise<void>;
 
-export function LoginScreen({ authenticate }: { authenticate?: Authenticate }) {
+export function LoginScreen({
+  authenticate,
+  footer,
+}: {
+  authenticate?: Authenticate;
+  footer?: ReactNode;
+}) {
   const userRef = useRef<HTMLInputElement>(null);
   const passwordRef = useRef<HTMLInputElement>(null);
   const [showPassword, setShowPassword] = useState(false);
   const [invalidField, setInvalidField] = useState<"user" | "password" | null>(null);
   const [loading, setLoading] = useState(false);
-  const [error, setError] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
   function clearFeedback() {
     setInvalidField(null);
-    setError(false);
+    setError(null);
   }
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
@@ -54,8 +98,8 @@ export function LoginScreen({ authenticate }: { authenticate?: Authenticate }) {
     setLoading(true);
     try {
       await authenticate({ username, password });
-    } catch {
-      setError(true);
+    } catch (caught) {
+      setError(loginErrorMessage(caught));
     } finally {
       if (passwordRef.current) passwordRef.current.value = "";
       setLoading(false);
@@ -194,10 +238,11 @@ export function LoginScreen({ authenticate }: { authenticate?: Authenticate }) {
               </button>
               {error && (
                 <p role="alert" className="text-sm text-primary">
-                  Não foi possível entrar. Confere teus dados e tenta novamente.
+                  {error}
                 </p>
               )}
             </form>
+            {footer && <div className="mt-6">{footer}</div>}
           </section>
         </div>
 

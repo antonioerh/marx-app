@@ -1,6 +1,9 @@
 import { Button } from "@/components/ui/button";
-import { createFileRoute } from "@tanstack/react-router";
-import { useState } from "react";
+import { createFileRoute, useNavigate } from "@tanstack/react-router";
+import { useState, type ReactNode } from "react";
+import { toast } from "sonner";
+import { RequireAuth } from "@/components/require-auth";
+import { useLogout } from "@/hooks/use-auth";
 import {
   Area,
   AreaChart,
@@ -22,6 +25,7 @@ import {
   TrendingUp,
   TrendingDown,
   Link2,
+  LogOut,
 } from "lucide-react";
 
 export const Route = createFileRoute("/")({
@@ -41,8 +45,32 @@ export const Route = createFileRoute("/")({
       { name: "twitter:card", content: "summary" },
     ],
   }),
-  component: DashboardScreen,
+  component: DashboardPage,
 });
+
+/** Rota /: só abre com sessão válida. */
+function DashboardPage() {
+  const navigate = useNavigate();
+  const logoutMutation = useLogout();
+
+  async function handleLogout() {
+    await logoutMutation.mutateAsync();
+    toast.success("Você saiu da sua conta.");
+    await navigate({ to: "/login" });
+  }
+
+  return (
+    <RequireAuth>
+      {(user) => (
+        <DashboardScreen
+          onLogout={() => void handleLogout()}
+          loggingOut={logoutMutation.isPending}
+          dashboard={{ ...emptyDashboard, profile: { name: user.username } }}
+        />
+      )}
+    </RequireAuth>
+  );
+}
 
 const ranges = ["1M", "6M", "1A", "Tudo"] as const;
 type Range = (typeof ranges)[number];
@@ -100,7 +128,18 @@ function EmptyState({ children }: { children: string }) {
   );
 }
 
-export function DashboardScreen({ dashboard }: { dashboard?: DashboardData }) {
+export function DashboardScreen({
+  dashboard,
+  status,
+  onLogout,
+  loggingOut = false,
+}: {
+  dashboard?: DashboardData;
+  /** Substitui o aviso padrão de dados indisponíveis (carregando, erro). */
+  status?: ReactNode;
+  onLogout?: () => void;
+  loggingOut?: boolean;
+}) {
   const {
     total,
     banks,
@@ -159,9 +198,22 @@ export function DashboardScreen({ dashboard }: { dashboard?: DashboardData }) {
             </Button>
           ))}
         </nav>
-        <div className="mt-auto flex items-center gap-2 border-t border-border px-2 pt-6 text-xs text-muted-foreground">
-          <Link2 size={16} className="shrink-0" />
-          Integrações
+        <div className="mt-auto space-y-3 border-t border-border px-2 pt-6">
+          {onLogout && (
+            <Button
+              variant="ghost"
+              onClick={onLogout}
+              disabled={loggingOut}
+              className="h-10 w-full justify-start gap-3 px-1 text-muted-foreground hover:text-foreground"
+            >
+              <LogOut size={18} />
+              {loggingOut ? "Saindo…" : "Sair"}
+            </Button>
+          )}
+          <div className="flex items-center gap-2 text-xs text-muted-foreground">
+            <Link2 size={16} className="shrink-0" />
+            Integrações
+          </div>
         </div>
       </aside>
       <div className="mx-auto max-w-md px-5 pt-6 md:max-w-[1440px] md:px-7 md:pt-8 xl:px-10">
@@ -230,10 +282,14 @@ export function DashboardScreen({ dashboard }: { dashboard?: DashboardData }) {
           </div>
         )}
 
-        {!dashboard && (
-          <div className="mt-4">
-            <EmptyState>Dados da carteira indisponíveis até a integração com o backend.</EmptyState>
-          </div>
+        {status ? (
+          <div className="mt-4">{status}</div>
+        ) : (
+          !dashboard && (
+            <div className="mt-4">
+              <EmptyState>Dados da carteira indisponíveis até a integração com o backend.</EmptyState>
+            </div>
+          )
         )}
 
         {tab === 0 && (
@@ -579,6 +635,17 @@ export function DashboardScreen({ dashboard }: { dashboard?: DashboardData }) {
               <span>Ocultar valores</span>
               {hide ? <EyeOff size={18} /> : <Eye size={18} />}
             </Button>
+            {onLogout && (
+              <Button
+                variant="ghost"
+                onClick={onLogout}
+                disabled={loggingOut}
+                className="h-12 w-full justify-between rounded-2xl border border-border bg-card px-5"
+              >
+                <span>{loggingOut ? "Saindo…" : "Sair da conta"}</span>
+                <LogOut size={18} />
+              </Button>
+            )}
           </section>
         )}
       </div>

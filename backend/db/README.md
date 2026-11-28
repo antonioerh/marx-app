@@ -46,10 +46,10 @@ testes carregam esse arquivo em um SQLite temporário.
 O arquivo `001-users.sql` cria a tabela `users` (ou rode o inicializador para
 um banco novo). Usuários têm um hash de senha, não senha em texto. O usuário
 local de teste não é distribuído no seed nem nos arquivos versionados.
-Ter um usuário no banco não equivale a ter autenticação: o Express ainda precisa
-verificar a senha e criar uma sessão quando o login for implementado. O middleware
-de autenticação deve preencher `req.user.id` ou `req.session.userId`; esse ID é
-resolvido para a carteira no banco, sem aceitar `wallet_id` enviado pelo cliente.
+O cadastro e o login ficam em `backend/auth.js`. Sessões ficam na tabela `sessions`
+(criada automaticamente ao abrir o banco), com o token salvo só como hash. O middleware
+de autenticação preenche `req.user.id`; esse ID é resolvido para a carteira no banco,
+sem aceitar `wallet_id` enviado pelo cliente.
 
 ## Rotas financeiras
 
