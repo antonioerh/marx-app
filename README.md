@@ -15,7 +15,7 @@ bloquear o script do npm. Use Ctrl+C para parar os dois servidores.
 
 - Frontend: http://127.0.0.1:5173/ e protótipo em http://127.0.0.1:5173/login.
 - API: http://127.0.0.1:3000/health, ou a porta configurada no seu `.env`.
-- Banco: `backend/db/marx-local.sqlite`, vazio por padrão. `npm run db:init` cria o banco sem iniciar servidores. Para gerar dados fictícios em um arquivo separado, use `npm run db:init -- --demo`. Um banco existente não é alterado.
+- Banco: `backend/db/marx-local.sqlite`, vazio por padrão. `npm run db:init` cria o banco sem iniciar servidores. O app não popula o banco com dados de demonstração. Um banco existente não é alterado.
 
 `npm run dev:frontend`, `npm run dev:backend` e `npm run build` também
 estão disponíveis. Para usar outra porta no frontend, defina `FRONTEND_PORT`.
@@ -45,3 +45,9 @@ A resposta preserva o formato da API v2, como `results[0].data.regularMarketPric
 Os tickers públicos de teste funcionam sem chave. Para outros ativos, defina `BRAPI_API_KEY` no arquivo `.env` da raiz (use `.env.example` como referência) ou na variável de ambiente do processo. O nome legado `API_KEY` também é aceito. A chave é lida somente pelo backend. Não inclua a chave no frontend, no Git ou em mensagens. Se usar o script de diagnóstico Python separado, forneça a chave pela variável de ambiente, não pelo código.
 
 Referência: [documentação da brapi](https://brapi.dev/docs). O SQLite ainda não está conectado à API de cotações.
+
+## Integração com o backend
+
+- Dashboard: adapte a resposta da API ao tipo `DashboardData` e passe os dados ao `DashboardScreen`. Sem dados, o painel exibe estados vazios. Retornos são frações: `0.05` significa 5%. O backend deve devolver só os dados da sessão autorizada.
+- Login: passe uma função assíncrona `authenticate` ao `LoginScreen`; ela deve autenticar na API e confirmar a sessão antes de navegar. Até a integração, a entrada permanece desabilitada.
+- Dados fictícios são usados apenas em testes automatizados.

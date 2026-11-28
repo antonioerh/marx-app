@@ -23,16 +23,15 @@ function verifyExisting(dbPath) {
 }
 
 function main(args) {
-  if (args.length > 1 || (args.length === 1 && !["--empty", "--demo"].includes(args[0]))) {
-    throw new Error("Uso: node backend/db/init.js [--empty | --demo]");
+  if (args.length > 1 || (args.length === 1 && args[0] !== "--empty")) {
+    throw new Error("Uso: node backend/db/init.js [--empty]");
   }
 
-  const demo = args.includes("--demo");
-  const filename = demo ? "marx-demo.sqlite" : "marx-local.sqlite";
+  const filename = "marx-local.sqlite";
   const dbPath = join(__dirname, filename);
   if (existsSync(dbPath)) return verifyExisting(dbPath);
 
-  const files = ["schema.sql", "001-users.sql", ...(demo ? ["seed-demo.sql"] : [])];
+  const files = ["schema.sql", "001-users.sql"];
   const tempDir = mkdtempSync(join(__dirname, ".init-"));
   const tempPath = join(tempDir, filename);
   try {
