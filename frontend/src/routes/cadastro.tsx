@@ -127,7 +127,10 @@ export function RegisterScreen({
           className="mx-auto flex w-full max-w-md flex-1 flex-col justify-center py-9 sm:py-12"
         >
           <p className="mb-3 text-xs font-bold tracking-[0.2em] text-primary uppercase">Cadastro</p>
-          <h1 id="register-title" className="font-display text-4xl font-bold tracking-tight sm:text-5xl">
+          <h1
+            id="register-title"
+            className="font-display text-4xl font-bold tracking-tight sm:text-5xl"
+          >
             Cria tua conta
           </h1>
           <p className="mt-3 text-sm leading-relaxed text-muted-foreground sm:text-base">
@@ -172,7 +175,11 @@ export function RegisterScreen({
             </div>
 
             {invalid && (
-              <p id="register-invalid" role="alert" className="flex items-center gap-2 text-sm text-primary">
+              <p
+                id="register-invalid"
+                role="alert"
+                className="flex items-center gap-2 text-sm text-primary"
+              >
                 <CircleAlert className="size-4 shrink-0" aria-hidden="true" />
                 {invalid[1]}
               </p>
@@ -184,7 +191,8 @@ export function RegisterScreen({
             >
               {loading ? (
                 <>
-                  <LoaderCircle className="size-4 motion-safe:animate-spin" aria-hidden="true" /> Criando…
+                  <LoaderCircle className="size-4 motion-safe:animate-spin" aria-hidden="true" />{" "}
+                  Criando…
                 </>
               ) : (
                 <>

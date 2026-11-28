@@ -51,11 +51,13 @@ export function TradePanel({
   const totalCents = asset && validQuantity ? asset.referencePriceCents * quantity : null;
 
   let hint: string | null = null;
-  if (!validQuantity && quantityText !== "") hint = "Informe uma quantidade inteira maior que zero.";
+  if (!validQuantity && quantityText !== "")
+    hint = "Informe uma quantidade inteira maior que zero.";
   else if (side === "BUY" && totalCents !== null && totalCents > cashBalanceCents) {
     hint = "Saldo insuficiente para esta compra.";
   } else if (side === "SELL" && validQuantity && quantity > owned) {
-    hint = owned === 0 ? "Você não tem este ativo na carteira." : `Você tem só ${owned} em carteira.`;
+    hint =
+      owned === 0 ? "Você não tem este ativo na carteira." : `Você tem só ${owned} em carteira.`;
   }
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
@@ -76,10 +78,7 @@ export function TradePanel({
   }
 
   return (
-    <section
-      aria-labelledby="trade-title"
-      className="rounded-3xl border border-border bg-card p-5"
-    >
+    <section aria-labelledby="trade-title" className="rounded-3xl border border-border bg-card p-5">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h2 id="trade-title" className="font-display text-lg font-bold">
           Comprar ou vender
@@ -109,7 +108,11 @@ export function TradePanel({
 
       {assets && assets.length > 0 && (
         <form className="mt-4 space-y-4" onSubmit={handleSubmit} noValidate>
-          <div role="group" aria-label="Tipo de operação" className="flex gap-1 rounded-full bg-secondary p-1">
+          <div
+            role="group"
+            aria-label="Tipo de operação"
+            className="flex gap-1 rounded-full bg-secondary p-1"
+          >
             {(["BUY", "SELL"] as const).map((option) => (
               <Button
                 key={option}

@@ -59,7 +59,9 @@ async function readErrorMessage(response: Response): Promise<string> {
   }
   return (
     FALLBACK_MESSAGES[response.status] ??
-    (response.status >= 500 ? "O servidor está com problemas. Tente novamente." : "Erro inesperado.")
+    (response.status >= 500
+      ? "O servidor está com problemas. Tente novamente."
+      : "Erro inesperado.")
   );
 }
 

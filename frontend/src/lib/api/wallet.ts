@@ -40,7 +40,9 @@ export function getWallet(signal?: AbortSignal) {
 
 /** GET /api/assets: ativos disponíveis para negociar, com preço de referência. */
 export function getAssets(signal?: AbortSignal) {
-  return request<{ assets: Asset[] }>("/api/assets", signal ? { signal } : {}).then((d) => d.assets);
+  return request<{ assets: Asset[] }>("/api/assets", signal ? { signal } : {}).then(
+    (d) => d.assets,
+  );
 }
 
 /** GET /api/operations: histórico de compras e vendas, da mais recente para a mais antiga. */

@@ -10,7 +10,11 @@ const noopSubscribe = () => () => {};
 
 /** false no servidor e na primeira renderização do navegador; true depois da hidratação. */
 export function useHydrated() {
-  return useSyncExternalStore(noopSubscribe, () => true, () => false);
+  return useSyncExternalStore(
+    noopSubscribe,
+    () => true,
+    () => false,
+  );
 }
 
 /** Token atual; reage a login, logout e sessão expirada. No servidor é sempre null. */
@@ -53,7 +57,9 @@ export function useLogin() {
 
 export function useRegister() {
   const start = useStartSession();
-  return useMutation({ mutationFn: (credentials: Credentials) => register(credentials).then(start) });
+  return useMutation({
+    mutationFn: (credentials: Credentials) => register(credentials).then(start),
+  });
 }
 
 export function useLogout() {

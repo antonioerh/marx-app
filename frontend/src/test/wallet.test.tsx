@@ -116,11 +116,15 @@ describe("painel de compra e venda", () => {
     fireEvent.click(screen.getByRole("button", { name: "Confirmar compra" }));
     expect(onTrade).toHaveBeenCalledWith({ side: "BUY", ticker: "ATIVOA", quantity: 1 });
     await waitFor(() =>
-      expect(screen.getByRole("status")).toHaveTextContent("Compra de 1 ATIVOA concluída. Saldo: R$ 70,00."),
+      expect(screen.getByRole("status")).toHaveTextContent(
+        "Compra de 1 ATIVOA concluída. Saldo: R$ 70,00.",
+      ),
     );
     fireEvent.click(screen.getByRole("button", { name: "Confirmar compra" }));
     await waitFor(() =>
-      expect(screen.getByRole("alert")).toHaveTextContent("Saldo insuficiente para concluir a compra."),
+      expect(screen.getByRole("alert")).toHaveTextContent(
+        "Saldo insuficiente para concluir a compra.",
+      ),
     );
   });
 });
