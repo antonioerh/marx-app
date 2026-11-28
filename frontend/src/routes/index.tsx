@@ -382,7 +382,9 @@ export function DashboardScreen({
         ) : (
           !dashboard && (
             <div className="mt-4">
-              <EmptyState>Dados da carteira indisponíveis até a integração com o backend.</EmptyState>
+              <EmptyState>
+                Dados da carteira indisponíveis até a integração com o backend.
+              </EmptyState>
             </div>
           )
         )}

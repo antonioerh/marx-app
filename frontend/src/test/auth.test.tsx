@@ -6,8 +6,12 @@ import { LoginScreen } from "@/routes/login";
 
 describe("Login integrado", () => {
   it("mostra o motivo devolvido pela API", async () => {
-    const authenticate = vi.fn().mockRejectedValueOnce(new ApiError(401, "Usuário ou senha inválidos."));
-    render(<LoginScreen authenticate={authenticate} footer={<a href="/cadastro">Criar conta</a>} />);
+    const authenticate = vi
+      .fn()
+      .mockRejectedValueOnce(new ApiError(401, "Usuário ou senha inválidos."));
+    render(
+      <LoginScreen authenticate={authenticate} footer={<a href="/cadastro">Criar conta</a>} />,
+    );
     fireEvent.change(screen.getByLabelText("Usuário"), { target: { value: "ana" } });
     fireEvent.change(screen.getByLabelText("Senha"), { target: { value: "errada-123" } });
     fireEvent.click(screen.getByRole("button", { name: "Entrar" }));
@@ -40,7 +44,9 @@ describe("Cadastro", () => {
   });
 
   it("envia o usuário sem espaços e mostra erro da API", async () => {
-    const register = vi.fn().mockRejectedValueOnce(new ApiError(409, "Este usuário já está em uso."));
+    const register = vi
+      .fn()
+      .mockRejectedValueOnce(new ApiError(409, "Este usuário já está em uso."));
     render(<RegisterScreen register={register} />);
     fill("  ana  ", "senha-segura");
     expect(register).toHaveBeenCalledWith({ username: "ana", password: "senha-segura" });
