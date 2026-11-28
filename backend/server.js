@@ -15,6 +15,10 @@ function httpError(status, message) {
   return Object.assign(new Error(message), { status });
 }
 
+function isTimeout(error) {
+  return error?.name === "TimeoutError" || error?.name === "AbortError";
+}
+
 function symbolParts(value) {
   return (Array.isArray(value) ? value : [value])
     .flatMap((item) => (typeof item === "string" ? item.split(",") : [""]))
@@ -76,7 +80,7 @@ function createApp({
     try {
       response = await fetchImpl(url, { headers, redirect: "error", signal: AbortSignal.timeout(15_000) });
     } catch (error) {
-      if (error?.name === "TimeoutError" || error?.name === "AbortError") {
+      if (isTimeout(error)) {
         throw httpError(504, "A brapi demorou para responder.");
       }
       throw httpError(503, "Não foi possível conectar à brapi.");
@@ -96,7 +100,8 @@ function createApp({
     let body;
     try {
       body = await response.json();
-    } catch {
+    } catch (error) {
+      if (isTimeout(error)) throw httpError(504, "A brapi demorou para responder.");
       throw httpError(502, "A brapi retornou uma resposta inválida.");
     }
     if (!Array.isArray(body?.results)) throw httpError(502, "A brapi retornou uma resposta inválida.");
