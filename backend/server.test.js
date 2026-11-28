@@ -80,3 +80,15 @@ test("não envia a chave a um host alternativo nem libera CORS para qualquer sit
     assert.equal(response.headers.get("Access-Control-Allow-Origin"), origin.includes("localhost") ? origin : null);
   }
 });
+
+test("timeout após receber os cabeçalhos também retorna 504", async (t) => {
+  const url = await localUrl(t, {
+    fetchImpl: async () => ({
+      ok: true,
+      json: async () => { throw new DOMException("network detail", "AbortError"); },
+    }),
+  });
+  const response = await fetch(url + "/api/quotes?symbols=PETR4");
+  assert.equal(response.status, 504);
+  assert.doesNotMatch((await response.json()).error, /network detail/);
+});
