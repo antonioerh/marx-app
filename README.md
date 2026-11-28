@@ -30,10 +30,20 @@ O backend oferece `POST /api/operations/buy`, `POST /api/operations/sell` e
 referência cadastrado em `assets`. Saldo e operações são gravados na mesma
 transação SQLite, e o histórico é filtrado pela carteira do usuário autenticado.
 
-O login ainda não está integrado ao servidor. Até a integração, as rotas
-financeiras recusam chamadas sem uma sessão de autenticação; o middleware deverá
-preencher `req.user.id` ou `req.session.userId`. Não envie o ID da carteira no
-corpo da requisição.
+As rotas financeiras exigem `Authorization: Bearer <token>` (veja "Autenticação");
+o middleware preenche `req.user.id` e a carteira é resolvida no banco. Não envie o ID
+da carteira no corpo da requisição.
+
+Também há `GET /api/assets` (público), com os ativos negociáveis e o preço de referência,
+e `GET /api/wallet` (autenticado), com saldo, posições pelo custo médio e totais em
+centavos. O catálogo de `backend/db/002-assets.sql` é aplicado ao abrir o banco, sem
+alterar ativos que já existem. **Tickers e preços são fictícios.**
+
+No frontend, o dashboard (`/`) busca `/api/wallet` e `/api/operations` e converte a
+resposta com `lib/dashboard-adapter.ts`. O painel "Comprar ou vender" fica nas abas
+Início e Carteira; após cada operação, saldo, posições e transações são recarregados.
+O gráfico de histórico continua vazio porque o backend ainda não guarda preços ao longo
+do tempo.
 
 ## Backend de cotações (brapi)
 

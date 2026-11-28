@@ -5,6 +5,7 @@ const path = require("node:path");
 const { openDatabase } = require("./db/connection");
 const { executeOperation, listOperations } = require("./operations");
 const { createAuthenticate, registerAuthRoutes } = require("./auth");
+const { getWalletSummary, listAssets } = require("./wallet");
 
 dotenv.config({ path: path.resolve(__dirname, "..", ".env"), quiet: true });
 
@@ -173,6 +174,14 @@ function createApp({
   app.post("/api/operations/sell", operationAuthentication, (req, res) => {
     const result = executeOperation(database, operationContext(req), req.body, "SELL", { now });
     res.status(201).json(result);
+  });
+
+  app.get("/api/assets", (_req, res) => {
+    res.json({ assets: listAssets(requireDatabase()) });
+  });
+
+  app.get("/api/wallet", operationAuthentication, (req, res) => {
+    res.json(getWalletSummary(requireDatabase(), operationContext(req)));
   });
 
   app.get("/api/operations", operationAuthentication, (req, res) => {

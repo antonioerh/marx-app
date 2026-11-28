@@ -9,7 +9,7 @@ import {
 } from "lucide-react";
 import { useRef, useState, type FormEvent, type ReactNode } from "react";
 import { toast } from "sonner";
-import { useLogin, useSessionToken } from "@/hooks/use-auth";
+import { useHydrated, useLogin, useSessionToken } from "@/hooks/use-auth";
 import { ApiError } from "@/lib/api/client";
 
 export const Route = createFileRoute("/login")({
@@ -72,6 +72,8 @@ export function LoginScreen({
   const [invalidField, setInvalidField] = useState<"user" | "password" | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // Antes da hidratação o clique enviaria o formulário pelo navegador, sem passar pela API.
+  const hydrated = useHydrated();
 
   function clearFeedback() {
     setInvalidField(null);
@@ -80,7 +82,7 @@ export function LoginScreen({
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (loading || !authenticate) return;
+    if (loading || !authenticate || !hydrated) return;
     const username = userRef.current?.value.trim();
     const password = passwordRef.current?.value;
     if (!username) {
@@ -222,7 +224,7 @@ export function LoginScreen({
               )}
               <button
                 type="submit"
-                disabled={loading || !authenticate}
+                disabled={loading || !authenticate || !hydrated}
                 className="flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-gradient-red px-4 text-sm font-bold text-primary-foreground shadow-red transition-opacity hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ring disabled:opacity-70"
               >
                 {loading ? (

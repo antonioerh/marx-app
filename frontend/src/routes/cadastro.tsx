@@ -2,7 +2,7 @@ import { Link, Navigate, createFileRoute, useNavigate } from "@tanstack/react-ro
 import { ArrowRight, CircleAlert, LoaderCircle } from "lucide-react";
 import { useState, type FormEvent, type ReactNode } from "react";
 import { toast } from "sonner";
-import { useRegister, useSessionToken } from "@/hooks/use-auth";
+import { useHydrated, useRegister, useSessionToken } from "@/hooks/use-auth";
 import { MIN_PASSWORD_LENGTH, USERNAME_PATTERN, type Credentials } from "@/lib/api/auth";
 import { errorMessage } from "@/lib/api/client";
 
@@ -74,10 +74,12 @@ export function RegisterScreen({
   const [invalid, setInvalid] = useState<[Field, string] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
+  // Antes da hidratação o clique enviaria o formulário pelo navegador, sem passar pela API.
+  const hydrated = useHydrated();
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (loading) return;
+    if (loading || !hydrated) return;
     const trimmed = username.trim();
     const problem = validate(trimmed, password, confirm);
     setInvalid(problem);
@@ -177,7 +179,7 @@ export function RegisterScreen({
             )}
             <button
               type="submit"
-              disabled={loading}
+              disabled={loading || !hydrated}
               className="flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-gradient-red px-4 text-sm font-bold text-primary-foreground shadow-red transition-opacity hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ring disabled:opacity-70"
             >
               {loading ? (
