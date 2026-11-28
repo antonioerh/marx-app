@@ -1,4 +1,5 @@
 import { Button } from "@/components/ui/button";
+import { getDashboard, type DashboardData, type Range } from "@/lib/dashboard";
 import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useMemo, useState } from "react";
 import { Area, AreaChart, ResponsiveContainer, Tooltip, XAxis, PieChart, Pie, Cell } from "recharts";
@@ -18,45 +19,6 @@ export const Route = createFileRoute("/")({
   component: Index,
 });
 
-type Range = "1M" | "6M" | "1A" | "Tudo";
-const months = ["Jan","Fev","Mar","Abr","Mai","Jun","Jul","Ago","Set","Out","Nov","Dez"];
-const series: Record<Range, { m: string; v: number }[]> = {
-  "1M": Array.from({ length: 30 }, (_, i) => ({ m: `${i + 1}`, v: 182000 + i * 160 + Math.sin(i / 2) * 900 })),
-  "6M": months.slice(5, 11).map((m, i) => ({ m, v: 168000 + i * 3100 + (i % 2 ? -1200 : 800) })),
-  "1A": months.map((m, i) => ({ m, v: 150000 + i * 2900 + Math.sin(i) * 2500 })),
-  Tudo: ["2021","2022","2023","2024","2025","2026"].map((m, i) => ({ m, v: 60000 + i * 25000 + i * i * 1000 })),
-};
-
-const banks = [
-  { name: "XP Investimentos", short: "XP", value: 98420.5, ret: 14.8, color: "var(--chart-2)" },
-  { name: "Nubank", short: "Nu", value: 52310.9, ret: 11.2, color: "var(--chart-1)" },
-  { name: "Mercado Pago", short: "MP", value: 36780.2, ret: 10.4, color: "var(--chart-3)" },
-];
-const classes = [
-  { name: "CDB", value: 64200, ret: 12.1, color: "var(--chart-1)" },
-  { name: "Ações", value: 48900, ret: 18.6, color: "var(--chart-2)" },
-  { name: "Cripto", value: 22400, ret: -4.3, color: "var(--chart-3)" },
-  { name: "Tesouro", value: 31800, ret: 10.9, color: "var(--chart-4)" },
-  { name: "FIIs", value: 20211.6, ret: 8.7, color: "var(--chart-5)" },
-];
-const assets: Record<string, { n: string; b: string; v: number; r: number }[]> = {
-  CDB: [{ n: "CDB 110% CDI", b: "XP", v: 30000, r: 12.8 }, { n: "Caixinha Nubank", b: "Nu", v: 18200, r: 11.4 }, { n: "CDB Mercado Pago 105%", b: "MP", v: 16000, r: 11.9 }],
-  Ações: [{ n: "PETR4", b: "XP", v: 18400, r: 24.1 }, { n: "ITUB4", b: "XP", v: 15500, r: 16.2 }, { n: "WEGE3", b: "Nu", v: 15000, r: 13.8 }],
-  Cripto: [{ n: "Bitcoin", b: "MP", v: 14200, r: 6.2 }, { n: "Ethereum", b: "Nu", v: 8200, r: -18.4 }],
-  Tesouro: [{ n: "Tesouro IPCA+ 2035", b: "XP", v: 21800, r: 11.3 }, { n: "Tesouro Selic", b: "Nu", v: 10000, r: 10.1 }],
-  FIIs: [{ n: "HGLG11", b: "XP", v: 12211.6, r: 9.4 }, { n: "MXRF11", b: "MP", v: 8000, r: 7.6 }],
-};
-
-const notifications = ["Seu CDB XP rendeu R$ 312,40 este mês", "PETR4 subiu 3,2% hoje", "Nova conta Mercado Pago sincronizada"];
-const transactions = [
-  { desc: "Aporte CDB 110% CDI", bank: "XP", type: "Aportes", date: "20/11", v: 5000 },
-  { desc: "Rendimento Caixinha", bank: "Nubank", type: "Rendimentos", date: "18/11", v: 182.3 },
-  { desc: "Resgate Bitcoin", bank: "Mercado Pago", type: "Resgates", date: "15/11", v: -1200 },
-  { desc: "Dividendos ITUB4", bank: "XP", type: "Rendimentos", date: "12/11", v: 96.5 },
-  { desc: "Aporte Tesouro Selic", bank: "Nubank", type: "Aportes", date: "05/11", v: 2000 },
-  { desc: "Resgate CDB MP", bank: "Mercado Pago", type: "Resgates", date: "01/11", v: -800 },
-];
-
 const brl = (v: number) => v.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
 
 function useCountUp(target: number, ms = 1200) {
@@ -70,23 +32,50 @@ function useCountUp(target: number, ms = 1200) {
 }
 
 function Index() {
+  const [dashboard, setDashboard] = useState<DashboardData | null>(null);
+  const [error, setError] = useState<string | null>(null);
   const [range, setRange] = useState<Range>("1A");
   const [hide, setHide] = useState(false);
   const [bank, setBank] = useState<string | null>(null);
-  const [cls, setCls] = useState("CDB");
+  const [cls, setCls] = useState<string | null>(null);
   const [tab, setTab] = useState(0);
   const [notif, setNotif] = useState(false);
   const [readAll, setReadAll] = useState(false);
   const [txFilter, setTxFilter] = useState("Todas");
-  const total = banks.reduce((a, b) => a + b.value, 0);
-  const selectedBank = banks.find((b) => b.short === bank);
+  const banks = dashboard?.banks ?? [];
+  const total = banks.reduce((sum, item) => sum + item.value, 0);
+  const selectedBank = banks.find((item) => item.short === bank);
   const shown = useCountUp(selectedBank?.value ?? total);
   const data = useMemo(() => {
-    const f = selectedBank ? selectedBank.value / total : 1;
-    return series[range].map((d) => ({ ...d, v: d.v * f }));
-  }, [range, selectedBank, total]);
-  const first = data[0]?.v ?? 1, last = data[data.length - 1]?.v ?? 1;
-  const pct = ((last - first) / first) * 100;
+    const multiplier = selectedBank && total > 0 ? selectedBank.value / total : 1;
+    const points = dashboard?.series[range] ?? [];
+    return points.map((point) => ({ ...point, v: point.v * multiplier }));
+  }, [dashboard, range, selectedBank, total]);
+  useEffect(() => {
+    const controller = new AbortController();
+    getDashboard(controller.signal)
+      .then((data) => {
+        setDashboard(data);
+        setCls((current) => current ?? data.classes[0]?.name ?? null);
+      })
+      .catch((reason: unknown) => {
+        if (reason instanceof DOMException && reason.name === "AbortError") return;
+        setError(reason instanceof Error ? reason.message : "Não foi possível carregar os dados do dashboard.");
+      });
+    return () => controller.abort();
+  }, []);
+
+  if (error) {
+    return <main className="grid min-h-screen place-items-center bg-background p-6 text-center"><div><h1 className="font-display text-xl font-bold">Dados indisponíveis</h1><p className="mt-2 text-sm text-muted-foreground">{error}</p></div></main>;
+  }
+
+  if (!dashboard) {
+    return <main className="grid min-h-screen place-items-center bg-background p-6 text-sm text-muted-foreground">Carregando dados do dashboard…</main>;
+  }
+
+  const { classes, assets, notifications, transactions, profile } = dashboard;
+  const first = data[0]?.v ?? 0, last = data[data.length - 1]?.v ?? 0;
+  const pct = first === 0 ? 0 : ((last - first) / first) * 100;
   const mask = (s: string) => (hide ? "••••••" : s);
 
   return (
@@ -163,7 +152,7 @@ function Index() {
         </section>
 
         <div className="mt-2 flex gap-1 rounded-full bg-secondary p-1 md:ml-auto md:max-w-72">
-          {(Object.keys(series) as Range[]).map((r) => (
+          {(Object.keys(dashboard.series) as Range[]).map((r) => (
             <Button variant="ghost" key={r} onClick={() => setRange(r)} aria-pressed={range === r} className={`flex-1 rounded-full py-2 text-xs font-medium transition-all duration-300 ${range === r ? "bg-primary text-primary-foreground shadow-red" : "text-muted-foreground"}`}>{r}</Button>
           ))}
         </div>
@@ -222,7 +211,7 @@ function Index() {
             </ul>
           </div>
           <div key={cls} className="mt-4 space-y-2 md:mt-6">
-            {(assets[cls] ?? []).map((a, i) => (
+            {(cls ? assets[cls] ?? [] : []).map((a, i) => (
               <div key={a.n} style={{ animationDelay: `${i * 70}ms` }} className="grid grid-cols-[minmax(0,1fr)_auto] gap-2 animate-rise items-center rounded-xl bg-secondary px-4 py-3">
                 <div className="min-w-0"><p className="text-sm font-medium break-words">{a.n}</p><p className="text-xs text-muted-foreground">{banks.find(b => b.short === a.b)?.name}</p></div>
                 <div className="text-right"><p className="text-sm tabular-nums">{mask(brl(a.v))}</p><p className={`text-xs ${a.r >= 0 ? "text-primary" : "text-muted-foreground"}`}>{a.r > 0 ? "+" : ""}{a.r}%</p></div>
@@ -272,8 +261,8 @@ function Index() {
         {tab === 3 && (
           <section className="mt-6 max-w-xl space-y-4 animate-rise md:mt-8">
             <div className="flex items-center gap-4 rounded-3xl border border-border bg-card p-5">
-              <div className="grid h-14 w-14 place-items-center rounded-full bg-gradient-red font-display text-xl font-bold">G</div>
-              <div><p className="font-display text-lg font-bold">Guilherme</p><p className="text-sm text-muted-foreground">Investidor · perfil moderado</p></div>
+              <div className="grid h-14 w-14 place-items-center rounded-full bg-gradient-red font-display text-xl font-bold">{profile?.initials ?? "?"}</div>
+              <div><p className="font-display text-lg font-bold">{profile?.name ?? ""}</p><p className="text-sm text-muted-foreground">{profile?.description ?? ""}</p></div>
             </div>
             <div className="rounded-3xl border border-border bg-card p-5">
               <h2 className="font-display font-bold">Contas conectadas</h2>
