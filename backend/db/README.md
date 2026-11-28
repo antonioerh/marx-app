@@ -11,21 +11,23 @@ Com Node.js 24, na raiz do repo:
 node backend/db/init.js
 ```
 
-Cria `backend/db/marx-demo.sqlite` com dados fictícios. Se já existir, o comando
-não altera o arquivo. Use `node backend/db/init.js --empty` pra criar
-`backend/db/marx-local.sqlite` com o mesmo esquema e sem dados. Os arquivos
-SQLite ficam fora do Git; compartilhem os scripts, não o arquivo de banco.
+Cria `backend/db/marx-local.sqlite` vazio por padrão; `--empty` é equivalente.
+Para criar a base fictícia em outro arquivo (`backend/db/marx-demo.sqlite`),
+use `node backend/db/init.js --demo`. O comando não altera arquivos existentes.
+Se apontar um esquema incompleto, preserve o arquivo para recuperação ou backup
+antes de tirá-lo desse caminho e criar um banco novo. Os arquivos SQLite ficam
+fora do Git; compartilhem os scripts, não o arquivo de banco.
 
 Também dá para criar um arquivo novo no DBeaver: escolha SQLite, informe um
 caminho novo e execute `schema.sql` e depois `001-users.sql` como scripts SQL. Opcionalmente, execute
 `seed-demo.sql` uma única vez num banco vazio, em modo autocommit. Para
 inspecionar o banco criado pelo Node, escolha SQLite e aponte para
-`backend/db/marx-demo.sqlite` no campo **Path**.
+`backend/db/marx-local.sqlite` no campo **Path** (ou `marx-demo.sqlite` para a demo).
 
 ## O que está salvo
 
 - `wallets`: saldo inicial e saldo disponível.
-- `assets`: ativos fictícios e seus preços de referência, que podem estar ausentes.
+- `assets`: ativos e seus preços de referência, que podem estar ausentes.
 - `operations`: histórico de compra e venda por carteira.
 
 Valores monetários são inteiros em **centavos**. As posições podem ser obtidas
@@ -33,7 +35,7 @@ do histórico; o banco não salva percentuais ou totais calculados pelo dashboar
 Quando o backend for integrado, mantenha as chaves estrangeiras habilitadas e
 grave cada operação e a atualização do saldo na mesma transação.
 
-A carteira `demo` tem 3 compras. A conferência esperada é saldo de **R$ 510**,
+O banco opcional de demo tem uma carteira `demo` com 3 compras. A conferência esperada é saldo de **R$ 510**,
 custo de **R$ 490**, posições a **R$ 500** e patrimônio de **R$ 1.010**.
 Os dois tickers são fictícios, portanto a demo não depende da brapi.
 
