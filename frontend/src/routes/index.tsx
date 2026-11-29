@@ -3,8 +3,9 @@ import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useState, type ReactNode } from "react";
 import { toast } from "sonner";
 import { RequireAuth } from "@/components/require-auth";
+import { DeleteAccount } from "@/components/delete-account";
 import { TradePanel } from "@/components/trade-panel";
-import { useLogout } from "@/hooks/use-auth";
+import { useDeleteAccount, useLogout } from "@/hooks/use-auth";
 import { useAssets, useOperations, useTrade, useWallet } from "@/hooks/use-wallet";
 import type { User as SessionUser } from "@/lib/api/auth";
 import { errorMessage } from "@/lib/api/client";
@@ -57,6 +58,7 @@ export const Route = createFileRoute("/")({
 function DashboardPage() {
   const navigate = useNavigate();
   const logoutMutation = useLogout();
+  const deleteMutation = useDeleteAccount();
 
   async function handleLogout() {
     await logoutMutation.mutateAsync();
@@ -71,6 +73,13 @@ function DashboardPage() {
           user={user}
           onLogout={() => void handleLogout()}
           loggingOut={logoutMutation.isPending}
+          accountPanel={import.meta.env["VITE_MARX_DEMO"] !== "true" ? (
+            <DeleteAccount remove={async (password) => {
+              await deleteMutation.mutateAsync(password);
+              toast.success("Conta excluída.");
+              await navigate({ to: "/login", replace: true });
+            }} />
+          ) : null}
         />
       )}
     </RequireAuth>
@@ -82,10 +91,12 @@ function ConnectedDashboard({
   user,
   onLogout,
   loggingOut,
+  accountPanel,
 }: {
   user: SessionUser;
   onLogout: () => void;
   loggingOut: boolean;
+  accountPanel?: ReactNode;
 }) {
   const wallet = useWallet();
   const operations = useOperations();
@@ -133,14 +144,24 @@ function ConnectedDashboard({
   return (
     <DashboardScreen
       dashboard={dashboard}
-      status={status}
+      status={
+        <>
+          {import.meta.env["VITE_MARX_DEMO"] === "true" && (
+            <p className="rounded-xl border border-border px-4 py-2 text-sm font-medium">
+              Modo demonstração • Valores e cotações fictícios
+            </p>
+          )}
+          {status}
+        </>
+      }
       onLogout={onLogout}
       loggingOut={loggingOut}
+      accountPanel={accountPanel}
       tradePanel={
         wallet.data ? (
           <TradePanel
             assets={assets.data}
-            assetsLoading={assets.isPending}
+            assetsLoading={assets.isLoading}
             assetsError={assets.error}
             cashBalanceCents={wallet.data.wallet.cashBalanceCents}
             positions={wallet.data.positions}
@@ -169,7 +190,7 @@ type Range = (typeof ranges)[number];
 type Point = { m: string; v: number };
 type Institution = { name: string; short: string; value: number; ret: number | null };
 type AssetClass = { name: string; value: number; ret: number | null; color: string };
-type Asset = { n: string; b: string; v: number; r: number | null };
+type Asset = { n: string; b: string; v: number; r: number | null; dailyChange?: number | null };
 type Transaction = {
   id: string;
   desc: string;
@@ -226,6 +247,7 @@ export function DashboardScreen({
   onLogout,
   loggingOut = false,
   tradePanel,
+  accountPanel,
 }: {
   dashboard?: DashboardData | undefined;
   /** Substitui o aviso padrão de dados indisponíveis (carregando, erro). */
@@ -234,6 +256,7 @@ export function DashboardScreen({
   loggingOut?: boolean;
   /** Formulário de compra e venda, exibido nas abas Início e Carteira. */
   tradePanel?: ReactNode;
+  accountPanel?: ReactNode;
 }) {
   const {
     total,
@@ -259,6 +282,8 @@ export function DashboardScreen({
   const shown = selectedBank?.value ?? total;
   const data =
     (selectedBank ? historyByInstitution?.[selectedBank.short]?.[range] : history[range]) ?? [];
+  const hasHistory = Object.values(selectedBank ? (historyByInstitution?.[selectedBank.short] ?? {}) : history).some((series) => Boolean(series?.length));
+  const currentReturn = selectedBank?.ret ?? banks[0]?.ret ?? null;
   const first = data[0]?.v;
   const last = data.at(-1)?.v;
   const pct =
@@ -334,7 +359,7 @@ export function DashboardScreen({
             >
               {hide ? <EyeOff size={18} /> : <Eye size={18} />}
             </Button>
-            <Button
+            {notifications.length > 0 && <Button
               variant="ghost"
               onClick={() => setNotif(!notif)}
               aria-expanded={notif}
@@ -345,10 +370,10 @@ export function DashboardScreen({
               {notifications.length > 0 && !readAll && (
                 <span className="absolute right-2.5 top-2.5 h-2 w-2 animate-pulse rounded-full bg-primary" />
               )}
-            </Button>
+            </Button>}
           </div>
         </header>
-        {notif && (
+        {notifications.length > 0 && notif && (
           <div className="relative z-20">
             <div className="absolute right-0 top-2 w-full max-w-sm animate-rise rounded-2xl border border-border bg-card p-4 shadow-red">
               <div className="flex items-center justify-between">
@@ -399,6 +424,9 @@ export function DashboardScreen({
                 <h1 className="mt-1 font-display text-4xl font-bold tabular-nums break-words xl:text-5xl">
                   {shown === null ? "—" : mask(brl(shown))}
                 </h1>
+                {shown !== null && (
+                  <p className="mt-2 text-sm text-muted-foreground">Rentabilidade da carteira: {mask(formatReturn(currentReturn))}</p>
+                )}
                 {pct !== null && (
                   <span
                     className={`mt-2 inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-medium ${pct >= 0 ? "bg-primary/15 text-primary" : "bg-secondary"}`}
@@ -409,7 +437,7 @@ export function DashboardScreen({
                 )}
               </section>
 
-              <section className="mt-4 -mx-2 h-52 md:mx-0 md:h-72 xl:h-80 animate-rise [animation-delay:160ms]">
+              {hasHistory && <section className="mt-4 -mx-2 h-52 md:mx-0 md:h-72 xl:h-80 animate-rise [animation-delay:160ms]">
                 {data.length === 0 ? (
                   <EmptyState>Histórico de patrimônio indisponível.</EmptyState>
                 ) : (
@@ -452,9 +480,9 @@ export function DashboardScreen({
                     </AreaChart>
                   </ResponsiveContainer>
                 )}
-              </section>
+              </section>}
 
-              <div className="mt-2 flex gap-1 rounded-full bg-secondary p-1 md:ml-auto md:max-w-72">
+              {hasHistory && <div className="mt-2 flex gap-1 rounded-full bg-secondary p-1 md:ml-auto md:max-w-72">
                 {ranges.map((r) => (
                   <Button
                     variant="ghost"
@@ -466,13 +494,13 @@ export function DashboardScreen({
                     {r}
                   </Button>
                 ))}
-              </div>
+              </div>}
             </div>
             <section className="min-w-0 mt-8 animate-rise [animation-delay:240ms] md:col-start-1 md:row-start-2 md:mt-8">
               <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2">
-                <h2 className="font-display text-lg font-bold">Por instituição</h2>
+                <h2 className="font-display text-lg font-bold">Minha carteira</h2>
                 <span className="flex items-center gap-1 text-xs text-muted-foreground">
-                  <Link2 size={12} /> Instituições
+                  <Link2 size={12} /> Simulação
                 </span>
               </div>
               <div className="mt-3 space-y-2">
@@ -593,7 +621,7 @@ export function DashboardScreen({
                       <p
                         className={`text-xs ${(a.r ?? 0) >= 0 ? "text-primary" : "text-muted-foreground"}`}
                       >
-                        {hide ? "••••" : formatReturn(a.r)}
+                        {hide ? "••••" : a.dailyChange === undefined ? formatReturn(a.r) : `Retorno: ${formatReturn(a.r)} · Dia: ${formatReturn(a.dailyChange)}`}
                       </p>
                     </div>
                   </div>
@@ -640,7 +668,7 @@ export function DashboardScreen({
                         <p
                           className={`text-xs ${(a.r ?? 0) >= 0 ? "text-primary" : "text-muted-foreground"}`}
                         >
-                          {hide ? "••••" : formatReturn(a.r)}
+                          {hide ? "••••" : a.dailyChange === undefined ? formatReturn(a.r) : `Retorno: ${formatReturn(a.r)} · Dia: ${formatReturn(a.dailyChange)}`}
                         </p>
                       </div>
                     </div>
@@ -654,7 +682,7 @@ export function DashboardScreen({
         {tab === 2 && (
           <section className="mt-6 animate-rise md:mt-8">
             <div className="flex gap-1 rounded-full bg-secondary p-1 md:max-w-sm">
-              {["Todas", "Aportes", "Resgates", "Rendimentos"].map((f) => (
+              {["Todas", "Compras", "Vendas"].map((f) => (
                 <Button
                   variant="ghost"
                   key={f}
@@ -711,11 +739,11 @@ export function DashboardScreen({
               </div>
             </div>
             <div className="rounded-3xl border border-border bg-card p-5">
-              <h2 className="font-display font-bold">Contas conectadas</h2>
+              <h2 className="font-display font-bold">Carteira simulada</h2>
               <ul className="mt-3 space-y-2">
                 {banks.length === 0 && (
                   <li>
-                    <EmptyState>Sem contas conectadas disponíveis.</EmptyState>
+                    <EmptyState>Sem carteira disponível.</EmptyState>
                   </li>
                 )}
                 {banks.map((b) => (
@@ -726,7 +754,7 @@ export function DashboardScreen({
                     <span>{b.name}</span>
                     <span className="flex items-center gap-1 text-xs text-primary">
                       <Link2 size={12} />
-                      Conectado
+                      Simulada
                     </span>
                   </li>
                 ))}
@@ -740,6 +768,7 @@ export function DashboardScreen({
               <span>Ocultar valores</span>
               {hide ? <EyeOff size={18} /> : <Eye size={18} />}
             </Button>
+            {accountPanel}
             {onLogout && (
               <Button
                 variant="ghost"

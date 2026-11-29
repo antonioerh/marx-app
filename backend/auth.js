@@ -81,6 +81,7 @@ function createSession(db, userId, now) {
 }
 
 function withTransaction(db, action) {
+  if (typeof db.transaction === "function") return db.transaction(action).immediate();
   db.exec("BEGIN IMMEDIATE");
   try {
     const value = action();
@@ -92,7 +93,7 @@ function withTransaction(db, action) {
   }
 }
 
-async function registerUser(db, body, { now = () => new Date() } = {}) {
+async function registerUser(db, body, { now = () => new Date(), initialCashCents = INITIAL_CASH_CENTS, issueSession = true } = {}) {
   const { username, password } = readCredentials(body, { register: true });
   const passwordHash = await hashPassword(password);
   return withTransaction(db, () => {
@@ -102,10 +103,10 @@ async function registerUser(db, body, { now = () => new Date() } = {}) {
     const userId = randomUUID();
     const walletId = randomUUID();
     db.prepare("INSERT INTO wallets (id, name, initial_cash_cents, cash_balance_cents) VALUES (?, ?, ?, ?)")
-      .run(walletId, `Carteira de ${username}`, INITIAL_CASH_CENTS, INITIAL_CASH_CENTS);
+      .run(walletId, `Carteira de ${username}`, initialCashCents, initialCashCents);
     db.prepare("INSERT INTO users (id, username, password_hash, wallet_id, created_at) VALUES (?, ?, ?, ?, ?)")
       .run(userId, username, passwordHash, walletId, now().toISOString());
-    return { token: createSession(db, userId, now), user: { id: userId, username } };
+    return { ...(issueSession ? { token: createSession(db, userId, now) } : {}), user: { id: userId, username } };
   });
 }
 
@@ -147,9 +148,29 @@ function logoutSession(db, req) {
   if (req.sessionTokenHash) db.prepare("DELETE FROM sessions WHERE token_hash = ?").run(req.sessionTokenHash);
 }
 
+async function deleteOwnAccount(db, userId, body) {
+  const password = body?.password;
+  if (typeof password !== "string" || !password || password.length > MAX_PASSWORD) {
+    throw authError(400, "Informe a senha atual para excluir a conta.");
+  }
+  const row = db.prepare("SELECT password_hash FROM users WHERE id = ?").get(userId);
+  if (!row || !await verifyPassword(password, row.password_hash)) {
+    throw authError(403, "Senha atual incorreta.");
+  }
+  return withTransaction(db, () => {
+    const user = db.prepare("SELECT wallet_id FROM users WHERE id = ? AND password_hash = ?").get(userId, row.password_hash);
+    if (!user) throw authError(409, "A conta mudou. Entre novamente e tente outra vez.");
+    db.prepare("DELETE FROM sessions WHERE user_id = ?").run(userId);
+    db.prepare("DELETE FROM operations WHERE wallet_id = ?").run(user.wallet_id);
+    db.prepare("DELETE FROM users WHERE id = ?").run(userId);
+    db.prepare("DELETE FROM wallets WHERE id = ?").run(user.wallet_id);
+  });
+}
+
 /** Registra as rotas /api/auth/* no app Express. */
-function registerAuthRoutes(app, { database, authenticate, now = () => new Date(), requireDatabase }) {
+function registerAuthRoutes(app, { database, authenticate, now = () => new Date(), requireDatabase, allowRegistration = true, allowDeletion = true }) {
   app.post("/api/auth/register", async (req, res) => {
+    if (!allowRegistration) throw authError(403, "Cadastro desativado para esta demonstração.");
     res.status(201).json(await registerUser(requireDatabase(), req.body, { now }));
   });
 
@@ -159,6 +180,12 @@ function registerAuthRoutes(app, { database, authenticate, now = () => new Date(
 
   app.post("/api/auth/logout", authenticate, (req, res) => {
     logoutSession(database, req);
+    res.status(204).end();
+  });
+
+  app.delete("/api/auth/me", authenticate, async (req, res) => {
+    if (!allowDeletion) throw authError(403, "Esta conta de demonstração não pode ser excluída.");
+    await deleteOwnAccount(requireDatabase(), req.user.id, req.body);
     res.status(204).end();
   });
 

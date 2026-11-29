@@ -11,6 +11,7 @@ export type Position = {
   costCents: number;
   marketValueCents: number;
   returnFraction: number | null;
+  dailyChangeFraction?: number | null;
 };
 
 export type WalletSummary = {
@@ -30,6 +31,9 @@ export type Operation = {
 };
 
 export type TradeSide = "BUY" | "SELL";
+export function lookupAsset(ticker: string) {
+  return request<Asset>(`/api/assets/quote?ticker=${encodeURIComponent(ticker)}`);
+}
 export type TradeInput = { ticker: string; quantity: number };
 export type TradeResult = { operation: Operation; balanceCents: number; positionQuantity: number };
 

@@ -34,9 +34,11 @@ export function useOperations() {
 }
 
 export function useAssets() {
+  const token = useSessionToken();
   return useQuery({
     queryKey: walletKeys.assets,
     queryFn: ({ signal }) => getAssets(signal),
+    enabled: Boolean(token) && import.meta.env["VITE_MARX_DEMO"] === "true",
     staleTime: 60 * 1000,
   });
 }

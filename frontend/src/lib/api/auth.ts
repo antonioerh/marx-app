@@ -25,5 +25,9 @@ export function getMe(signal?: AbortSignal) {
 }
 
 /** Regras iguais às do backend, para avisar antes de enviar. */
+export function deleteAccount(password: string) {
+  return request<void>("/api/auth/me", { method: "DELETE", body: { password } });
+}
+
 export const USERNAME_PATTERN = /^[A-Za-z0-9_.-]{3,32}$/;
 export const MIN_PASSWORD_LENGTH = 8;

@@ -17,7 +17,8 @@ function emptyDatabase() {
 }
 
 async function startServer(t, options) {
-  const server = createApp({ token: "", corsOrigins: [], ...options }).listen(0, "127.0.0.1");
+  const fetchImpl = async () => Response.json({ results: [{ symbol: "ATIVOA", data: { regularMarketPrice: 12.5 } }] });
+  const server = createApp({ token: "", corsOrigins: [], fetchImpl, ...options }).listen(0, "127.0.0.1");
   await once(server, "listening");
   t.after(() => new Promise((resolve) => server.close(resolve)));
   const base = `http://127.0.0.1:${server.address().port}`;
@@ -112,4 +113,31 @@ test("valida entradas e recusa token ausente, inválido ou expirado", async (t) 
   const expired = await api("/api/auth/me", { token });
   assert.equal(expired.status, 401);
   assert.deepEqual(await expired.json(), { error: "Sessão expirada. Entre novamente." });
+});
+
+test("exclusão só aceita senha e sessão do titular e elimina a conta e todas as sessões", async (t) => {
+  const db = emptyDatabase();
+  t.after(() => db.close());
+  const api = await startServer(t, { database: db });
+  const password = "senha-segura";
+  const first = await (await api("/api/auth/register", { body: { username: "primeiro", password } })).json();
+  const second = await (await api("/api/auth/register", { body: { username: "segundo", password: "senha-segunda" } })).json();
+  const anotherSession = await (await api("/api/auth/login", { body: { username: "primeiro", password } })).json();
+  const { wallet_id: ownWallet } = db.prepare("SELECT wallet_id FROM users WHERE id = ?").get(first.user.id);
+  assert.equal((await api("/api/auth/me", { method: "DELETE", body: { password } })).status, 401);
+  assert.equal((await api("/api/auth/me", { token: first.token, method: "DELETE", body: { password: "senha-segunda", userId: second.user.id } })).status, 403);
+  assert.equal((await api("/api/operations/buy", { token: first.token, body: { ticker: "ATIVOA", quantity: 1 } })).status, 201);
+  const isolated = await (await api("/api/wallet?userId=" + first.user.id, { token: second.token })).json();
+  assert.deepEqual(isolated.positions, []);
+  const ownMe = await api("/api/auth/me", { token: first.token });
+  assert.equal(ownMe.headers.get("cache-control"), "no-store");
+  assert.deepEqual(Object.keys((await ownMe.json()).user).sort(), ["id", "username"]);
+  assert.equal((await api("/api/auth/me", { token: first.token, method: "DELETE", body: { password, userId: second.user.id } })).status, 204);
+  assert.equal((await api("/api/wallet", { token: first.token })).status, 401);
+  assert.equal((await api("/api/auth/me", { token: anotherSession.token })).status, 401);
+  assert.equal((await api("/api/auth/login", { body: { username: "primeiro", password } })).status, 401);
+  assert.equal((await api("/api/auth/me", { token: second.token })).status, 200);
+  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM wallets WHERE id = ?").get(ownWallet).n, 0);
+  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM operations WHERE wallet_id = ?").get(ownWallet).n, 0);
+  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM sessions WHERE user_id = ?").get(first.user.id).n, 0);
 });

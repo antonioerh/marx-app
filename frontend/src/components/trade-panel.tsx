@@ -4,6 +4,7 @@ import { Button } from "@/components/ui/button";
 import { errorMessage } from "@/lib/api/client";
 import {
   formatCents,
+  lookupAsset,
   type Asset,
   type Position,
   type TradeInput,
@@ -39,12 +40,24 @@ export function TradePanel({
   const [quantityText, setQuantityText] = useState("1");
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
+  const [search, setSearch] = useState("");
+  const [found, setFound] = useState<Asset | null>(null);
+  const choices = new Map<string, Asset>();
+  for (const item of assets ?? []) choices.set(item.ticker, item);
+  for (const item of positions) {
+    if (item.referencePriceCents !== null) {
+      choices.set(item.ticker, { ticker: item.ticker, name: item.name, referencePriceCents: item.referencePriceCents });
+    }
+  }
+  if (found) choices.set(found.ticker, found);
+  const available = [...choices.values()];
+  const firstTicker = available[0]?.ticker;
 
   useEffect(() => {
-    if (!ticker && assets?.[0]) setTicker(assets[0].ticker);
-  }, [assets, ticker]);
+    if (!ticker && firstTicker) setTicker(firstTicker);
+  }, [firstTicker, ticker]);
 
-  const asset = assets?.find((item) => item.ticker === ticker);
+  const asset = available?.find((item) => item.ticker === ticker);
   const owned = positions.find((p) => p.ticker === ticker)?.quantity ?? 0;
   const quantity = /^\d+$/.test(quantityText) ? Number(quantityText) : NaN;
   const validQuantity = Number.isSafeInteger(quantity) && quantity > 0;
@@ -91,6 +104,42 @@ export function TradePanel({
         </p>
       </div>
 
+      <p className="mt-2 text-xs text-muted-foreground">
+        Operações simuladas. O preço é atualizado na confirmação e pode diferir da estimativa.
+      </p>
+      <div className="mt-4 flex gap-2">
+        <label className="sr-only" htmlFor="quote-ticker">
+          Código do ativo
+        </label>
+        <input
+          id="quote-ticker"
+          className={fieldStyle}
+          value={search}
+          onChange={(event) => setSearch(event.target.value.toUpperCase())}
+          placeholder="Código do ativo, ex.: PETR4"
+        />
+        <Button
+          type="button"
+          onClick={async () => {
+            setError(null);
+            try {
+              const result = await lookupAsset(search);
+              setFound(result);
+              setTicker(result.ticker);
+            } catch (caught) {
+              setError(errorMessage(caught));
+            }
+          }}
+        >
+          Consultar
+        </Button>
+      </div>
+      {error && !available?.length && (
+        <p role="alert" className="mt-2 text-sm text-primary">
+          {error}
+        </p>
+      )}
+
       {assetsLoading && (
         <p className="mt-4 flex items-center gap-2 text-sm text-muted-foreground">
           <LoaderCircle className="size-4 motion-safe:animate-spin" aria-hidden="true" />
@@ -106,7 +155,7 @@ export function TradePanel({
         <p className="mt-4 text-sm text-muted-foreground">Nenhum ativo disponível para negociar.</p>
       )}
 
-      {assets && assets.length > 0 && (
+      {available && available.length > 0 && (
         <form className="mt-4 space-y-4" onSubmit={handleSubmit} noValidate>
           <div
             role="group"
@@ -146,7 +195,7 @@ export function TradePanel({
                   setError(null);
                 }}
               >
-                {assets.map((item) => (
+                {available.map((item) => (
                   <option key={item.ticker} value={item.ticker}>
                     {item.ticker} · {item.name} · {formatCents(item.referencePriceCents)}
                   </option>

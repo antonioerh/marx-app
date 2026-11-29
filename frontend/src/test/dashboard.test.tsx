@@ -6,11 +6,11 @@ describe("Dashboard", () => {
   it("mantém os estados vazios e não publica valores de exemplo", () => {
     render(<DashboardScreen />);
     expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("—");
-    expect(screen.getByText("Histórico de patrimônio indisponível.")).toBeVisible();
+    expect(screen.queryByRole("button", { name: "1M" })).not.toBeInTheDocument();
     expect(screen.queryByText("XP Investimentos")).not.toBeInTheDocument();
-    fireEvent.click(screen.getAllByRole("button", { name: "Transações" })[0]);
+    fireEvent.click(screen.getAllByRole("button", { name: "Transações" })[0]!);
     expect(screen.getByText("Sem transações disponíveis.")).toBeVisible();
-    fireEvent.click(screen.getAllByRole("button", { name: "Perfil" })[0]);
+    fireEvent.click(screen.getAllByRole("button", { name: "Perfil" })[0]!);
     expect(screen.getByText("Perfil indisponível")).toBeVisible();
   });
 
@@ -27,7 +27,7 @@ describe("Dashboard", () => {
           id: "op1",
           desc: "Compra da API",
           bank: "Corretora",
-          type: "Aportes",
+          type: "Compras",
           date: "28/11",
           v: 100,
         },
@@ -36,7 +36,7 @@ describe("Dashboard", () => {
     };
     render(<DashboardScreen dashboard={dashboard} />);
     expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("0,00");
-    fireEvent.click(screen.getAllByRole("button", { name: "Transações" })[0]);
+    fireEvent.click(screen.getAllByRole("button", { name: "Transações" })[0]!);
     expect(screen.getByText("Compra da API")).toBeVisible();
   });
 });

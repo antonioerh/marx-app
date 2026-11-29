@@ -18,7 +18,11 @@ function database() {
 }
 
 async function startServer(t, db) {
-  const server = createApp({ token: "", corsOrigins: [], database: db }).listen(0, "127.0.0.1");
+  const fetchImpl = async (url) => Response.json({ results: url.searchParams.get("symbols").split(",").map((symbol) => {
+    const asset = db.prepare("SELECT name, reference_price_cents FROM assets WHERE ticker = ?").get(symbol);
+    return { symbol, data: { shortName: asset?.name, regularMarketPrice: asset?.reference_price_cents == null ? null : Number(asset.reference_price_cents) / 100, regularMarketChangePercent: -1.5 } };
+  }) });
+  const server = createApp({ token: "", corsOrigins: [], database: db, fetchImpl, exposePitchCatalog: true }).listen(0, "127.0.0.1");
   await once(server, "listening");
   t.after(() => new Promise((resolve) => server.close(resolve)));
   const base = `http://127.0.0.1:${server.address().port}`;
@@ -62,10 +66,11 @@ test("carteira reflete compra e venda feitas pela API", async (t) => {
   t.after(() => db.close());
   const api = await startServer(t, db);
 
-  assert.equal((await api("/api/assets")).body.assets.length, 5);
+  assert.equal((await api("/api/assets")).status, 401);
   assert.equal((await api("/api/wallet")).status, 401);
 
   const { token } = (await api("/api/auth/register", { body: { username: "caio", password: "senha-segura" } })).body;
+  assert.equal((await api("/api/assets", { token })).body.assets.length, 5);
   const empty = await api("/api/wallet", { token });
   assert.equal(empty.status, 200);
   assert.deepEqual(empty.body.totals, { positionsValueCents: 0, equityCents: 1_000_000, returnFraction: 0 });
@@ -87,8 +92,16 @@ test("carteira reflete compra e venda feitas pela API", async (t) => {
     costCents: 14_400,
     marketValueCents: 18_000,
     returnFraction: 0.25,
+    dailyChangeFraction: -0.015,
   }]);
   assert.equal(body.totals.equityCents, 985_600 + 18_000);
+
+  db.prepare("UPDATE assets SET reference_price_cents = NULL WHERE ticker = 'ATIVOA'").run();
+  const missingPrice = (await api("/api/wallet", { token })).body;
+  assert.equal(missingPrice.positions[0].returnFraction, null);
+  assert.equal(missingPrice.positions[0].dailyChangeFraction, null);
+  assert.equal(missingPrice.totals.returnFraction, null);
+  assert.equal(missingPrice.positions[0].marketValueCents, 14_400);
 
   const other = (await api("/api/auth/register", { body: { username: "duda", password: "senha-segura" } })).body;
   assert.deepEqual((await api("/api/wallet", { token: other.token })).body.positions, [], "cada usuário vê só a própria carteira");

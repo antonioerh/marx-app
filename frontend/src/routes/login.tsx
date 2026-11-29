@@ -36,14 +36,16 @@ function LoginPage() {
         toast.success(`Bem-vindo de volta, ${user.username}!`);
         await navigate({ to: "/" });
       }}
-      footer={
+      footer={import.meta.env["VITE_MARX_DEMO"] === "true" ? (
+        <p className="text-center text-sm text-muted-foreground">Modo demonstração. Usa a conta fornecida para o pitch.</p>
+      ) : (
         <p className="text-center text-sm text-muted-foreground">
           Ainda não tem conta?{" "}
           <Link to="/cadastro" className="font-medium text-primary hover:underline">
             Criar conta
           </Link>
         </p>
-      }
+      )}
     />
   );
 }
