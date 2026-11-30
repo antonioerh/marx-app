@@ -1,5 +1,6 @@
 const { readFileSync } = require("node:fs");
 const { join } = require("node:path");
+const { DEFAULT_INSTITUTION, INSTITUTIONS } = require("./institutions");
 
 function walletError(status, message) {
   return Object.assign(new Error(message), { status });
@@ -34,7 +35,9 @@ function listAssets(db) {
 function buildPositions(operations) {
   const byTicker = new Map();
   for (const op of operations) {
-    const position = byTicker.get(op.ticker) ?? { quantity: 0, costCents: 0 };
+    const institution = op.institution ?? DEFAULT_INSTITUTION;
+    const key = `${institution}:${op.ticker}`;
+    const position = byTicker.get(key) ?? { ticker: op.ticker, institution, quantity: 0, costCents: 0 };
     const quantity = Number(op.quantity);
     if (op.side === "BUY") {
       position.quantity += quantity;
@@ -44,7 +47,7 @@ function buildPositions(operations) {
       position.quantity -= quantity;
       position.costCents = position.quantity > 0 ? Math.round(averageCost * position.quantity) : 0;
     }
-    byTicker.set(op.ticker, position);
+    byTicker.set(key, position);
   }
   return byTicker;
 }
@@ -62,7 +65,7 @@ function getWalletSummary(db, userId, quotes = null) {
   if (!wallet) throw walletError(404, "Carteira do usuário não encontrada.");
 
   const operations = db.prepare(`
-    SELECT ticker, side, quantity, unit_price_cents, total_value_cents
+    SELECT ticker, side, quantity, unit_price_cents, total_value_cents, institution
     FROM operations
     WHERE wallet_id = ?
     ORDER BY executed_at, id
@@ -72,7 +75,7 @@ function getWalletSummary(db, userId, quotes = null) {
   );
 
   const positions = [];
-  for (const [ticker, { quantity, costCents }] of buildPositions(operations)) {
+  for (const { ticker, institution, quantity, costCents } of buildPositions(operations).values()) {
     if (quantity <= 0) continue;
     const asset = assets.get(ticker);
     const priceCents = quotes ? (quotes.get(ticker)?.priceCents ?? null)
@@ -81,6 +84,7 @@ function getWalletSummary(db, userId, quotes = null) {
     positions.push({
       ticker,
       name: asset?.name ?? ticker,
+      institution,
       quantity,
       averagePriceCents: Math.round(costCents / quantity),
       referencePriceCents: priceCents,
@@ -90,17 +94,41 @@ function getWalletSummary(db, userId, quotes = null) {
       returnFraction: priceCents !== null && costCents > 0 ? (marketValueCents - costCents) / costCents : null,
     });
   }
-  positions.sort((a, b) => b.marketValueCents - a.marketValueCents || a.ticker.localeCompare(b.ticker));
+  positions.sort((a, b) => b.marketValueCents - a.marketValueCents
+    || a.ticker.localeCompare(b.ticker) || a.institution.localeCompare(b.institution));
+
+  // CDB: valor aplicado por instituição (sem simulação de juros).
+  const cdb = db.prepare(`
+    SELECT institution,
+           SUM(CASE side WHEN 'APPLY' THEN amount_cents ELSE -amount_cents END) AS cents
+    FROM fixed_income_operations
+    WHERE wallet_id = ?
+    GROUP BY institution
+  `).all(wallet.id)
+    .map((row) => ({ institution: row.institution, product: "CDB", investedCents: Number(row.cents) }))
+    .filter((row) => row.investedCents > 0)
+    .sort((a, b) => b.investedCents - a.investedCents || a.institution.localeCompare(b.institution));
+
+  const institutions = INSTITUTIONS.map(({ code, name }) => {
+    const stocksCents = positions.filter((p) => p.institution === code)
+      .reduce((sum, p) => sum + p.marketValueCents, 0);
+    const cdbCents = cdb.filter((c) => c.institution === code).reduce((sum, c) => sum + c.investedCents, 0);
+    return { code, name, stocksCents, cdbCents, valueCents: stocksCents + cdbCents };
+  });
 
   const cashBalanceCents = Number(wallet.cash_balance_cents);
   const initialCashCents = Number(wallet.initial_cash_cents);
   const positionsValueCents = positions.reduce((sum, p) => sum + p.marketValueCents, 0);
-  const equityCents = cashBalanceCents + positionsValueCents;
+  const cdbValueCents = cdb.reduce((sum, c) => sum + c.investedCents, 0);
+  const equityCents = cashBalanceCents + positionsValueCents + cdbValueCents;
   return {
     wallet: { name: wallet.name, initialCashCents, cashBalanceCents },
     positions,
+    cdb,
+    institutions,
     totals: {
       positionsValueCents,
+      cdbValueCents,
       equityCents,
       returnFraction: initialCashCents > 0 && positions.every((p) => p.referencePriceCents !== null)
         ? (equityCents - initialCashCents) / initialCashCents : null,
