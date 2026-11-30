@@ -3,7 +3,8 @@ const cors = require("cors");
 const dotenv = require("dotenv");
 const path = require("node:path");
 const { openDatabase } = require("./db/connection");
-const { executeOperation, listOperations, readTradeInput } = require("./operations");
+const { executeFixedIncome, executeOperation, listOperations, readTradeInput } = require("./operations");
+const { INSTITUTIONS } = require("./institutions");
 const { createAuthenticate, registerAuthRoutes } = require("./auth");
 const { getWalletSummary, listAssets } = require("./wallet");
 
@@ -204,6 +205,15 @@ function createApp({
       res.status(201).json(executeOperation(database, userId, req.body, side, { now, quote }));
     });
   }
+
+  for (const [path, side] of [["apply", "APPLY"], ["redeem", "REDEEM"]]) {
+    app.post(`/api/cdb/${path}`, operationAuthentication, (req, res) => {
+      const userId = operationContext(req);
+      res.status(201).json(executeFixedIncome(database, userId, req.body, side, { now }));
+    });
+  }
+
+  app.get("/api/institutions", (_req, res) => res.json({ institutions: INSTITUTIONS }));
 
   app.get("/api/assets", operationAuthentication, async (req, res) => {
     operationContext(req);
