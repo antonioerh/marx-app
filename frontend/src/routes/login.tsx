@@ -115,12 +115,7 @@ export function LoginScreen({
       <div className="mx-auto flex min-h-dvh max-w-[1440px] flex-col px-5 sm:px-10 lg:px-14">
         <header className="flex items-center justify-between gap-4 border-b border-border py-5 sm:py-7">
           <div className="flex items-center gap-3" aria-label="MARX">
-            <span
-              className="grid size-10 shrink-0 place-items-center rounded-xl bg-gradient-red font-display text-lg font-bold shadow-red"
-              aria-hidden="true"
-            >
-              M
-            </span>
+            <img src="/favicon.png" alt="" aria-hidden="true" className="size-10 shrink-0 rounded-full" />
             <span className="font-display text-xl font-bold tracking-[0.14em]" aria-hidden="true">
               MARX
             </span>
