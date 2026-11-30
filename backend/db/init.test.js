@@ -74,3 +74,14 @@ test("banco parcial pré-existente dá erro sem modificar o arquivo", (t) => {
   assert.match(result.stderr, /esquema incompleto/);
   assert.deepEqual(readFileSync(local), original);
 });
+
+test("DATABASE_PATH escolhe o mesmo arquivo usado pelo runtime", (t) => {
+  const { dir, local } = fixture(t);
+  const target = join(dir, "persistente.sqlite");
+  const result = spawnSync(process.execPath, [join(dir, "init.js")], {
+    encoding: "utf8", env: { ...process.env, DATABASE_PATH: target },
+  });
+  assert.equal(result.status, 0, result.stderr);
+  assert.equal(existsSync(target), true);
+  assert.equal(existsSync(local), false);
+});

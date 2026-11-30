@@ -21,7 +21,8 @@ function financialDatabase() {
 }
 
 async function localUrl(t, options = {}) {
-  const server = createApp({ baseUrl: "https://brapi.dev/api/", token: "", corsOrigins: [], ...options }).listen(0, "127.0.0.1");
+  const fetchImpl = async () => Response.json({ results: [{ symbol: "ATIVOA", data: { regularMarketPrice: 12.5 } }] });
+  const server = createApp({ baseUrl: "https://brapi.dev/api/", token: "", corsOrigins: [], fetchImpl, ...options }).listen(0, "127.0.0.1");
   await once(server, "listening");
   t.after(() => new Promise((resolve, reject) => server.close((error) => error ? reject(error) : resolve())));
   return `http://127.0.0.1:${server.address().port}`;
@@ -29,6 +30,29 @@ async function localUrl(t, options = {}) {
 
 test("normaliza tickers e elimina duplicados", () => {
   assert.deepEqual(parseSymbols(" petr4,VALE3,petr4,^bvsp,../../etc "), ["PETR4", "VALE3", "^BVSP"]);
+});
+
+test("cotação é obtida no servidor e falha não executa operação", async (t) => {
+  const database = financialDatabase();
+  t.after(() => database.close());
+  let price = 20;
+  const url = await localUrl(t, {
+    database,
+    authenticate: (req, _res, next) => { req.user = { id: "alice" }; next(); },
+    fetchImpl: async () => Response.json({ results: price === null ? [] : [{ symbol: "PETR4", data: { regularMarketPrice: price } }] }),
+  });
+  const lookup = await fetch(url + "/api/assets/quote?ticker=PETR4");
+  assert.equal((await lookup.json()).referencePriceCents, 2000);
+  price = 21;
+  const trade = await fetch(url + "/api/operations/buy", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ticker: "PETR4", quantity: 2 }) });
+  assert.equal(trade.status, 201);
+  assert.equal((await trade.json()).operation.totalValueCents, 4200);
+  price = null;
+  const failed = await fetch(url + "/api/operations/buy", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ticker: "PETR4", quantity: 1 }) });
+  assert.equal(failed.status, 409);
+  const wallet = await (await fetch(url + "/api/wallet")).json();
+  assert.equal(wallet.positions[0].returnFraction, null);
+  assert.equal(wallet.wallet.cashBalanceCents, 5800);
 });
 
 test("rotas de compra e venda atualizam saldo, posição e histórico autenticados", async (t) => {

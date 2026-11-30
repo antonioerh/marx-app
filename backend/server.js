@@ -3,7 +3,7 @@ const cors = require("cors");
 const dotenv = require("dotenv");
 const path = require("node:path");
 const { openDatabase } = require("./db/connection");
-const { executeOperation, listOperations } = require("./operations");
+const { executeOperation, listOperations, readTradeInput } = require("./operations");
 const { createAuthenticate, registerAuthRoutes } = require("./auth");
 const { getWalletSummary, listAssets } = require("./wallet");
 
@@ -61,6 +61,10 @@ function createApp({
   baseUrl = process.env.BRAPI_BASE_URL || BRAPI_URL,
   corsOrigins = (process.env.CORS_ORIGINS || "").split(",").map((origin) => origin.trim()).filter(Boolean),
   database = null,
+  allowRegistration = true,
+  allowDeletion = true,
+  exposePitchCatalog = false,
+  allowLocalCors = true,
   authenticate = null,
   now = () => new Date(),
 } = {}) {
@@ -69,10 +73,11 @@ function createApp({
   const credentialOrigin = new URL(BRAPI_URL).origin;
   app.use(cors({
     origin: (origin, callback) => callback(null, Boolean(origin && (
-      /^https?:\/\/(?:localhost|127\.0\.0\.1)(?::\d+)?$/.test(origin) || corsOrigins.includes(origin)
+      (allowLocalCors && /^https?:\/\/(?:localhost|127\.0\.0\.1)(?::\d+)?$/.test(origin)) || corsOrigins.includes(origin)
     ))),
   }));
   app.use(express.json({ limit: "100kb" }));
+  app.use("/api", (_req, res, next) => { res.set("Cache-Control", "no-store"); next(); });
 
   // Com banco e sem middleware injetado (testes), usa a autenticação real por token Bearer.
   const sessionAuthentication = authenticate || (database ? createAuthenticate(database, { now }) : null);
@@ -132,6 +137,28 @@ function createApp({
     return body;
   }
 
+  async function currentQuotes(symbols) {
+    const quotes = new Map();
+    for (let i = 0; i < symbols.length; i += MAX_SYMBOLS) {
+      const batch = symbols.slice(i, i + MAX_SYMBOLS);
+      const response = await brapiRequest("quote", { symbols: batch.join(",") });
+      for (const item of response.results) {
+        const ticker = String(item.symbol || "").toUpperCase();
+        const price = item.data?.regularMarketPrice;
+        const cents = Math.round(price * 100);
+        if (batch.includes(ticker) && typeof price === "number" && Number.isSafeInteger(cents) && cents > 0) {
+          const changePercent = item.data?.regularMarketChangePercent;
+          quotes.set(ticker, {
+            priceCents: cents,
+            name: String(item.data?.shortName || ticker),
+            dailyChangeFraction: Number.isFinite(changePercent) ? changePercent / 100 : null,
+          });
+        }
+      }
+    }
+    return quotes;
+  }
+
   app.get("/health", (_req, res) => res.json({ status: "ok" }));
 
   app.get("/api/quotes", async (req, res) => {
@@ -164,24 +191,47 @@ function createApp({
     authenticate: sessionAuthentication || ((_req, _res, next) => next(httpError(503, "Banco de dados indisponível."))),
     now,
     requireDatabase,
+    allowRegistration,
+    allowDeletion,
   });
 
-  app.post("/api/operations/buy", operationAuthentication, (req, res) => {
-    const result = executeOperation(database, operationContext(req), req.body, "BUY", { now });
-    res.status(201).json(result);
+  for (const [path, side] of [["buy", "BUY"], ["sell", "SELL"]]) {
+    app.post(`/api/operations/${path}`, operationAuthentication, async (req, res) => {
+      const userId = operationContext(req);
+      const { ticker } = readTradeInput(req.body);
+      const quote = (await currentQuotes([ticker])).get(ticker);
+      if (!quote) throw httpError(409, "Cotação indisponível para este ativo.");
+      res.status(201).json(executeOperation(database, userId, req.body, side, { now, quote }));
+    });
+  }
+
+  app.get("/api/assets", operationAuthentication, async (req, res) => {
+    operationContext(req);
+    if (!exposePitchCatalog) return res.json({ assets: [] });
+    const assets = listAssets(requireDatabase());
+    let quotes = new Map();
+    try { quotes = await currentQuotes(assets.map((asset) => asset.ticker)); } catch { /* Prices unavailable. */ }
+    res.json({ assets: assets.filter((asset) => quotes.has(asset.ticker)).map((asset) => ({
+      ticker: asset.ticker, name: quotes.get(asset.ticker).name,
+      referencePriceCents: quotes.get(asset.ticker).priceCents,
+    })) });
   });
 
-  app.post("/api/operations/sell", operationAuthentication, (req, res) => {
-    const result = executeOperation(database, operationContext(req), req.body, "SELL", { now });
-    res.status(201).json(result);
+  app.get("/api/assets/quote", operationAuthentication, async (req, res) => {
+    operationContext(req);
+    const { ticker } = readTradeInput({ ticker: req.query.ticker, quantity: 1 });
+    const quote = (await currentQuotes([ticker])).get(ticker);
+    if (!quote) throw httpError(404, "Cotação indisponível para este ativo.");
+    res.json({ ticker, name: quote.name, referencePriceCents: quote.priceCents });
   });
 
-  app.get("/api/assets", (_req, res) => {
-    res.json({ assets: listAssets(requireDatabase()) });
-  });
-
-  app.get("/api/wallet", operationAuthentication, (req, res) => {
-    res.json(getWalletSummary(requireDatabase(), operationContext(req)));
+  app.get("/api/wallet", operationAuthentication, async (req, res) => {
+    const db = requireDatabase();
+    const userId = operationContext(req);
+    const snapshot = getWalletSummary(db, userId);
+    let quotes = new Map();
+    try { quotes = await currentQuotes(snapshot.positions.map((position) => position.ticker)); } catch { /* Prices unavailable. */ }
+    res.json(getWalletSummary(db, userId, quotes));
   });
 
   app.get("/api/operations", operationAuthentication, (req, res) => {

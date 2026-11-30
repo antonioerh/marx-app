@@ -1,5 +1,45 @@
 # Marx App
 
+## Carteira e publicação
+
+O saldo, custos e valores são armazenados em centavos. O custo médio é calculado
+pelas compras persistidas; uma venda parcial retira custo pelo preço médio vigente.
+O retorno das posições divide o resultado não realizado pelo custo de aquisição;
+o retorno da carteira divide a diferença entre patrimônio e saldo inicial pelo saldo
+inicial. A alocação usa o patrimônio estimado (saldo mais posições) como base.
+Sem preço de referência, o custo é usado apenas como estimativa patrimonial e os
+retornos dependentes do preço ficam indisponíveis. A variação diária do ativo vem
+separada, da cotação da brapi, e compara com o fechamento anterior. Não há histórico
+de rentabilidade da carteira.
+
+O catálogo fictício não é carregado na inicialização normal. Os ativos já gravados
+não são apagados. A negociação é simulada: o usuário consulta um ticker e o backend
+consulta novamente a brapi no momento da execução. A carteira consulta preços ao
+carregar; se o provedor falhar, usa custo como estimativa e não calcula retorno.
+O preço informado antes da confirmação é estimativo e pode mudar na execução.
+
+Para Vercel/Hobby com Turso/Free, veja [publicação manual](DEPLOY.md).
+Para um servidor Node tradicional com volume, defina `DATABASE_PATH` para um arquivo em volume persistente,
+execute `npm run db:init` com essa mesma variável e mantenha-a no runtime. O
+diretório pai deve existir. Configure `VITE_API_URL` com a URL HTTPS da API antes
+do build e `CORS_ORIGINS` com a origem exata do frontend quando forem diferentes.
+Após reiniciar, confirme que o mesmo arquivo de banco continua montado.
+
+## Demonstração local para o pitch
+
+Após instalar as dependências, rode `npm run demo` e abra
+http://127.0.0.1:5174/login. Use o usuário `teste` e a senha exibida no terminal.
+O demo usa um SQLite temporário separado, não chama a brapi e só escuta no
+computador local. Reiniciar esse comando cria uma nova conta e restaura o cenário.
+
+A carteira abre vazia, com R$ 1.000 disponíveis para operações simuladas. O
+catálogo traz dois exemplos de ações e um CDB didático a R$ 1 por unidade;
+ele não calcula CDI, juros ou impostos. Para ensaiar com posições prontas,
+defina `MARX_DEMO_SHOWCASE=1` antes de rodar o comando. Nesse cenário o
+saldo é R$ 560 e há duas posições de exemplo, com +25% e -16,67%
+de retorno. O patrimônio é R$ 1.010 (+1%). A variação diária aparece separada.
+Não use o comando de demonstração para publicar a aplicação.
+
 ## Rodar o projeto localmente
 
 Com Node.js 24+, na raiz do repositório:
@@ -25,19 +65,24 @@ O frontend e a API sobem juntos. Crie uma conta em http://127.0.0.1:5173/cadastr
 ## Operações simuladas
 
 O backend oferece `POST /api/operations/buy`, `POST /api/operations/sell` e
-`GET /api/operations`. Compra e venda recebem `{ "ticker": "ATIVOA",
-"quantity": 2 }`; a quantidade é inteira e o preço de execução vem do preço de
-referência cadastrado em `assets`. Saldo e operações são gravados na mesma
+`GET /api/operations`. Compra e venda recebem `{ "ticker": "PETR4",
+"quantity": 2 }`; a quantidade é inteira e o preço de execução é consultado na
+brapi no momento da operação. Saldo e operações são gravados na mesma
 transação SQLite, e o histórico é filtrado pela carteira do usuário autenticado.
 
 As rotas financeiras exigem `Authorization: Bearer <token>` (veja "Autenticação");
 o middleware preenche `req.user.id` e a carteira é resolvida no banco. Não envie o ID
 da carteira no corpo da requisição.
 
-Também há `GET /api/assets` (público), com os ativos negociáveis e o preço de referência,
+Também há `GET /api/assets` (autenticado), catálogo didático exclusivamente no modo pitch,
+`GET /api/assets/quote?ticker=PETR4` (autenticado), para consultar um ativo,
 e `GET /api/wallet` (autenticado), com saldo, posições pelo custo médio e totais em
-centavos. O catálogo de `backend/db/002-assets.sql` é aplicado ao abrir o banco, sem
-alterar ativos que já existem. **Tickers e preços são fictícios.**
+centavos. `backend/db/002-assets.sql` é um catálogo fictício para testes; não é
+aplicado ao abrir o banco normal.
+
+A área Perfil oferece exclusão da própria conta com confirmação da senha. A
+API usa o usuário da sessão e remove a carteira, as operações e todas as sessões
+na mesma transação. A conta compartilhada de pitch é protegida contra exclusão.
 
 No frontend, o dashboard (`/`) busca `/api/wallet` e `/api/operations` e converte a
 resposta com `lib/dashboard-adapter.ts`. O painel "Comprar ou vender" fica nas abas
@@ -106,4 +151,4 @@ continuam independentes do SQLite.
 
 - Dashboard: adapte a resposta da API ao tipo `DashboardData` e passe os dados ao `DashboardScreen`. Sem dados, o painel exibe estados vazios. Retornos são frações: `0.05` significa 5%. O backend deve devolver só os dados da sessão autorizada.
 - Login: a rota `/login` passa ao `LoginScreen` a função `authenticate`, que autentica na API e confirma a sessão antes de navegar. Sem `authenticate` (testes), a entrada fica desabilitada.
-- Dados fictícios são usados apenas em testes automatizados.
+- Contas novas recebem saldo simulado; bancos antigos podem conter ativos fictícios persistidos.

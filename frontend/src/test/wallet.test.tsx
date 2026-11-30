@@ -17,6 +17,7 @@ const summary: WalletSummary = {
       costCents: 14_400,
       marketValueCents: 18_000,
       returnFraction: 0.25,
+      dailyChangeFraction: -0.015,
     },
   ],
   totals: { positionsValueCents: 18_000, equityCents: 1_003_600, returnFraction: 0.0036 },
@@ -40,6 +41,16 @@ const assets: Asset[] = [
 ];
 
 describe("adaptador do dashboard", () => {
+  it("não apresenta retorno medido quando falta preço", () => {
+    const missing: WalletSummary = {
+      ...summary,
+      positions: [{ ...summary.positions[0]!, referencePriceCents: null, returnFraction: null, dailyChangeFraction: null }],
+      totals: { ...summary.totals, returnFraction: null },
+    };
+    const data = toDashboardData(missing, [], { id: "u", username: "u" });
+    expect(data.classes[0]?.ret).toBeNull();
+    expect(data.banks[0]?.ret).toBeNull();
+  });
   it("converte centavos em reais e monta classes, ativos e transações", () => {
     const data = toDashboardData(summary, operations, { id: "u1", username: "ana" });
     expect(data.total).toBe(10_036);
@@ -47,12 +58,12 @@ describe("adaptador do dashboard", () => {
       [POSITIONS_CLASS, 180, 0.25],
       [CASH_CLASS, 9_856, null],
     ]);
-    expect(data.assets[POSITIONS_CLASS]?.[0]).toMatchObject({ n: "ATIVOA · 6 unidades", v: 180 });
+    expect(data.assets[POSITIONS_CLASS]?.[0]).toMatchObject({ n: "ATIVOA · 6 unidades", v: 180, r: 0.25, dailyChange: -0.015 });
     expect(data.transactions[0]).toMatchObject({
       desc: "Venda de 4 ATIVOA",
-      type: "Resgates",
+      type: "Vendas",
       date: "28/11/2026",
-      v: -96,
+      v: 96,
     });
     expect(data.profile).toEqual({ name: "ana", description: "Carteira de ana" });
   });

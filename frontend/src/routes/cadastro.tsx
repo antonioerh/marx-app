@@ -22,6 +22,8 @@ function RegisterPage() {
   const navigate = useNavigate();
   const registerMutation = useRegister();
 
+  if (import.meta.env["VITE_MARX_DEMO"] === "true") return <Navigate to="/login" replace />;
+
   if (token && !registerMutation.isPending && !registerMutation.isSuccess) {
     return <Navigate to="/" replace />;
   }

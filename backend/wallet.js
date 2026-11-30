@@ -50,7 +50,7 @@ function buildPositions(operations) {
 }
 
 /** Resumo da carteira do usuário autenticado: saldo, posições a preço de referência e totais. */
-function getWalletSummary(db, userId) {
+function getWalletSummary(db, userId, quotes = null) {
   if (typeof userId !== "string" || userId.length === 0) {
     throw walletError(401, "Autenticação necessária.");
   }
@@ -75,7 +75,8 @@ function getWalletSummary(db, userId) {
   for (const [ticker, { quantity, costCents }] of buildPositions(operations)) {
     if (quantity <= 0) continue;
     const asset = assets.get(ticker);
-    const priceCents = asset?.reference_price_cents == null ? null : Number(asset.reference_price_cents);
+    const priceCents = quotes ? (quotes.get(ticker)?.priceCents ?? null)
+      : asset?.reference_price_cents > 0 ? Number(asset.reference_price_cents) : null;
     const marketValueCents = priceCents === null ? costCents : priceCents * quantity;
     positions.push({
       ticker,
@@ -84,8 +85,9 @@ function getWalletSummary(db, userId) {
       averagePriceCents: Math.round(costCents / quantity),
       referencePriceCents: priceCents,
       costCents,
+      dailyChangeFraction: quotes?.get(ticker)?.dailyChangeFraction ?? null,
       marketValueCents,
-      returnFraction: costCents > 0 ? (marketValueCents - costCents) / costCents : null,
+      returnFraction: priceCents !== null && costCents > 0 ? (marketValueCents - costCents) / costCents : null,
     });
   }
   positions.sort((a, b) => b.marketValueCents - a.marketValueCents || a.ticker.localeCompare(b.ticker));
@@ -100,7 +102,8 @@ function getWalletSummary(db, userId) {
     totals: {
       positionsValueCents,
       equityCents,
-      returnFraction: initialCashCents > 0 ? (equityCents - initialCashCents) / initialCashCents : null,
+      returnFraction: initialCashCents > 0 && positions.every((p) => p.referencePriceCents !== null)
+        ? (equityCents - initialCashCents) / initialCashCents : null,
     },
   };
 }

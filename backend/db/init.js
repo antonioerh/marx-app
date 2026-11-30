@@ -1,5 +1,5 @@
 const { existsSync, linkSync, mkdtempSync, readFileSync, rmSync } = require("node:fs");
-const { join } = require("node:path");
+const { join, resolve, dirname, basename } = require("node:path");
 const { DatabaseSync } = require("node:sqlite");
 
 const REQUIRED_TABLES = ["wallets", "assets", "operations", "users"];
@@ -27,12 +27,12 @@ function main(args) {
     throw new Error("Uso: node backend/db/init.js [--empty]");
   }
 
-  const filename = "marx-local.sqlite";
-  const dbPath = join(__dirname, filename);
+  const dbPath = resolve(process.env.DATABASE_PATH || join(__dirname, "marx-local.sqlite"));
+  const filename = basename(dbPath);
   if (existsSync(dbPath)) return verifyExisting(dbPath);
 
   const files = ["schema.sql", "001-users.sql"];
-  const tempDir = mkdtempSync(join(__dirname, ".init-"));
+  const tempDir = mkdtempSync(join(dirname(dbPath), ".init-"));
   const tempPath = join(tempDir, filename);
   try {
     const db = new DatabaseSync(tempPath, { enableForeignKeyConstraints: true });

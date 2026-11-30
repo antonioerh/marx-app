@@ -55,6 +55,7 @@ function formatOperation(row) {
 }
 
 function withTransaction(db, action) {
+  if (typeof db.transaction === "function") return db.transaction(action).immediate();
   db.exec("BEGIN IMMEDIATE");
   try {
     const value = action();
@@ -66,7 +67,7 @@ function withTransaction(db, action) {
   }
 }
 
-function executeOperation(db, userId, body, side, { id = randomUUID(), now = () => new Date() } = {}) {
+function executeOperation(db, userId, body, side, { id = randomUUID(), now = () => new Date(), quote = null } = {}) {
   if (side !== "BUY" && side !== "SELL") throw new TypeError("side must be BUY or SELL");
   if (typeof userId !== "string" || userId.length === 0) {
     throw operationError(401, "Autenticação necessária.");
@@ -74,6 +75,11 @@ function executeOperation(db, userId, body, side, { id = randomUUID(), now = () 
   const { ticker, quantity } = readTradeInput(body);
 
   return withTransaction(db, () => {
+    if (quote) {
+      db.prepare(`INSERT INTO assets (ticker, name, reference_price_cents) VALUES (?, ?, ?)
+        ON CONFLICT(ticker) DO UPDATE SET name = excluded.name, reference_price_cents = excluded.reference_price_cents`)
+        .run(ticker, quote.name, quote.priceCents);
+    }
     const wallet = getWallet(db, userId);
     const cashBalanceCents = Number(wallet.cash_balance_cents);
     if (!Number.isSafeInteger(cashBalanceCents) || cashBalanceCents < 0) {

@@ -29,7 +29,10 @@ export function toDashboardData(
     classes.push({
       name: POSITIONS_CLASS,
       value: positionsValue,
-      ret: positionsCost > 0 ? (totals.positionsValueCents - positionsCost) / positionsCost : null,
+      ret:
+        positionsCost > 0 && positions.every((p) => p.referencePriceCents !== null)
+          ? (totals.positionsValueCents - positionsCost) / positionsCost
+          : null,
       color: "var(--primary)",
     });
   }
@@ -52,6 +55,7 @@ export function toDashboardData(
         b: WALLET_SHORT,
         v: centsToReais(p.marketValueCents),
         r: p.returnFraction,
+        dailyChange: p.dailyChangeFraction ?? null,
       })),
       [CASH_CLASS]: [{ n: "Saldo em conta", b: WALLET_SHORT, v: cash, r: null }],
     },
@@ -61,9 +65,9 @@ export function toDashboardData(
       id: op.id,
       desc: `${op.type === "BUY" ? "Compra" : "Venda"} de ${op.quantity} ${op.asset}`,
       bank: wallet.name,
-      type: op.type === "BUY" ? "Aportes" : "Resgates",
+      type: op.type === "BUY" ? "Compras" : "Vendas",
       date: dateFormat.format(new Date(op.executedAt)),
-      v: centsToReais(op.type === "BUY" ? op.totalValueCents : -op.totalValueCents),
+      v: centsToReais(op.type === "BUY" ? -op.totalValueCents : op.totalValueCents),
     })),
     profile: { name: user.username, description: wallet.name },
   };

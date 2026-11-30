@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useSyncExternalStore } from "react";
-import { getMe, login, logout, register, type Credentials, type User } from "@/lib/api/auth";
+import { deleteAccount, getMe, login, logout, register, type Credentials, type User } from "@/lib/api/auth";
 import { ApiError } from "@/lib/api/client";
 import { getToken, setToken, subscribeToken } from "@/lib/api/session";
 
@@ -59,6 +59,17 @@ export function useRegister() {
   const start = useStartSession();
   return useMutation({
     mutationFn: (credentials: Credentials) => register(credentials).then(start),
+  });
+}
+
+export function useDeleteAccount() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: deleteAccount,
+    onSuccess: () => {
+      setToken(null);
+      queryClient.clear();
+    },
   });
 }
 
