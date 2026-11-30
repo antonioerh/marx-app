@@ -3,6 +3,7 @@ const { join } = require("node:path");
 const Database = require("libsql");
 const { ensureAuthSchema, registerUser } = require("../auth");
 const { installPitchAssets } = require("../pitch");
+const { ensureInvestmentSchema } = require("./migrate");
 
 function openTurso(env = process.env) {
   const url = env.TURSO_DATABASE_URL;
@@ -46,6 +47,7 @@ async function initializeTurso(db, { pitch = false, password } = {}) {
       db.exec(schema);
     }
     ensureAuthSchema(db);
+    ensureInvestmentSchema(db);
     if (pitch) {
       db.exec("CREATE TABLE IF NOT EXISTS marx_pitch_mode (version INTEGER PRIMARY KEY) STRICT");
       installPitchAssets(db);
