@@ -6,7 +6,8 @@ import { RequireAuth } from "@/components/require-auth";
 import { DeleteAccount } from "@/components/delete-account";
 import { TradePanel } from "@/components/trade-panel";
 import { useDeleteAccount, useLogout } from "@/hooks/use-auth";
-import { useAssets, useOperations, useTrade, useWallet } from "@/hooks/use-wallet";
+import { useAssets, useCdb, useOperations, useTrade, useWallet } from "@/hooks/use-wallet";
+import { formatCents, institutionName } from "@/lib/api/wallet";
 import type { User as SessionUser } from "@/lib/api/auth";
 import { errorMessage } from "@/lib/api/client";
 import { toDashboardData } from "@/lib/dashboard-adapter";
@@ -102,6 +103,7 @@ function ConnectedDashboard({
   const operations = useOperations();
   const assets = useAssets();
   const tradeMutation = useTrade();
+  const cdbMutation = useCdb();
 
   const loaded = wallet.data && operations.data;
   const dashboard = loaded ? toDashboardData(wallet.data, operations.data, user) : undefined;
@@ -165,12 +167,25 @@ function ConnectedDashboard({
             assetsError={assets.error}
             cashBalanceCents={wallet.data.wallet.cashBalanceCents}
             positions={wallet.data.positions}
-            submitting={tradeMutation.isPending}
+            cdb={wallet.data.cdb}
+            submitting={tradeMutation.isPending || cdbMutation.isPending}
             onTrade={async (input) => {
               try {
                 const result = await tradeMutation.mutateAsync(input);
                 toast.success(
-                  `${input.side === "BUY" ? "Compra" : "Venda"} de ${input.quantity} ${input.ticker} concluída.`,
+                  `${input.side === "BUY" ? "Compra" : "Venda"} de ${input.quantity} ${input.ticker} na ${institutionName(input.institution)} concluída.`,
+                );
+                return result;
+              } catch (error) {
+                toast.error(errorMessage(error));
+                throw error;
+              }
+            }}
+            onCdb={async (input) => {
+              try {
+                const result = await cdbMutation.mutateAsync(input);
+                toast.success(
+                  `${input.side === "APPLY" ? "Aplicação" : "Resgate"} de ${formatCents(input.amountCents)} em CDB na ${institutionName(input.institution)} concluído.`,
                 );
                 return result;
               } catch (error) {
@@ -203,6 +218,8 @@ type Transaction = {
 // Display model: populate this from the real backend, never with a fallback portfolio.
 export type DashboardData = {
   total: number | null;
+  /** Rentabilidade da carteira inteira (fração); null quando não dá para calcular. */
+  totalReturn?: number | null;
   banks: Institution[];
   classes: AssetClass[];
   assets: Record<string, Asset[]>;
@@ -260,6 +277,7 @@ export function DashboardScreen({
 }) {
   const {
     total,
+    totalReturn,
     banks,
     classes,
     assets,
@@ -283,7 +301,7 @@ export function DashboardScreen({
   const data =
     (selectedBank ? historyByInstitution?.[selectedBank.short]?.[range] : history[range]) ?? [];
   const hasHistory = Object.values(selectedBank ? (historyByInstitution?.[selectedBank.short] ?? {}) : history).some((series) => Boolean(series?.length));
-  const currentReturn = selectedBank?.ret ?? banks[0]?.ret ?? null;
+  const currentReturn = selectedBank ? selectedBank.ret : (totalReturn ?? null);
   const first = data[0]?.v;
   const last = data.at(-1)?.v;
   const pct =
@@ -299,9 +317,7 @@ export function DashboardScreen({
     <div className="min-h-screen bg-background pb-28 md:pb-8 md:pl-44 xl:pl-60">
       <aside className="fixed inset-y-0 left-0 hidden w-44 flex-col border-r border-border bg-card px-4 py-8 md:flex xl:w-60 xl:px-6">
         <div className="flex items-center gap-2 px-2">
-          <div className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-gradient-red font-display font-bold shadow-red">
-            M
-          </div>
+          <img src="/favicon.png" alt="" className="h-9 w-9 shrink-0 rounded-full" />
           <span className="font-display text-2xl font-bold">MARX</span>
         </div>
         <nav aria-label="Menu principal" className="mt-12 space-y-2">
@@ -339,9 +355,7 @@ export function DashboardScreen({
       <div className="mx-auto max-w-md px-5 pt-6 md:max-w-[1440px] md:px-7 md:pt-8 xl:px-10">
         <header className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-4 animate-rise sm:flex sm:justify-between md:border-b md:border-border md:pb-6">
           <div className="flex min-w-0 items-center gap-2 md:hidden">
-            <div className="grid h-9 w-9 place-items-center rounded-xl bg-gradient-red font-display font-bold shadow-red">
-              M
-            </div>
+            <img src="/favicon.png" alt="" className="h-9 w-9 shrink-0 rounded-full" />
             <span className="font-display text-2xl font-bold tracking-tight">MARX</span>
           </div>
           <div className="hidden min-w-0 md:block">
@@ -498,7 +512,7 @@ export function DashboardScreen({
             </div>
             <section className="min-w-0 mt-8 animate-rise [animation-delay:240ms] md:col-start-1 md:row-start-2 md:mt-8">
               <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2">
-                <h2 className="font-display text-lg font-bold">Minha carteira</h2>
+                <h2 className="font-display text-lg font-bold">Por instituição</h2>
                 <span className="flex items-center gap-1 text-xs text-muted-foreground">
                   <Link2 size={12} /> Simulação
                 </span>
@@ -682,7 +696,7 @@ export function DashboardScreen({
         {tab === 2 && (
           <section className="mt-6 animate-rise md:mt-8">
             <div className="flex gap-1 rounded-full bg-secondary p-1 md:max-w-sm">
-              {["Todas", "Compras", "Vendas"].map((f) => (
+              {["Todas", "Compras", "Vendas", "CDB"].map((f) => (
                 <Button
                   variant="ghost"
                   key={f}
@@ -739,7 +753,7 @@ export function DashboardScreen({
               </div>
             </div>
             <div className="rounded-3xl border border-border bg-card p-5">
-              <h2 className="font-display font-bold">Carteira simulada</h2>
+              <h2 className="font-display font-bold">Instituições</h2>
               <ul className="mt-3 space-y-2">
                 {banks.length === 0 && (
                   <li>
