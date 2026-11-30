@@ -50,6 +50,7 @@ test("compra debita o saldo, aumenta a posição e grava o valor total", (t) => 
     quantity: 3,
     unitPriceCents: 1_250,
     totalValueCents: 3_750,
+    institution: "XP",
     executedAt: "2026-11-28T12:00:00.000Z",
   });
   assert.equal(walletBalance(db), 6_250);
@@ -174,4 +175,30 @@ test("migração preenche o valor total das operações existentes sem apagá-la
 
   assert.equal(db.prepare("SELECT total_value_cents FROM operations WHERE id = ?").get("old-buy").total_value_cents, 2_000);
   assert.equal(operationCount(db), 1);
+});
+
+test("migração coloca operações antigas na XP e cria a tabela de CDB", (t) => {
+  const db = new DatabaseSync(":memory:", { enableForeignKeyConstraints: true });
+  t.after(() => db.close());
+  const oldSchema = schema
+    .replace(/,\r?\n    institution TEXT NOT NULL DEFAULT 'XP'/, "")
+    .replace(/-- Aplicações e resgates em CDB[\s\S]*?ON fixed_income_operations \(wallet_id, executed_at, id\);\r?\n/, "");
+  assert.ok(!oldSchema.includes("institution"));
+  db.exec(oldSchema);
+  db.exec(users);
+  db.prepare("INSERT INTO wallets VALUES (?, ?, ?, ?)").run("wallet-alice", "Alice", 10_000, 8_000);
+  db.prepare("INSERT INTO users (id, username, password_hash, wallet_id) VALUES (?, ?, ?, ?)")
+    .run("alice", "alice", "test-hash", "wallet-alice");
+  db.prepare("INSERT INTO assets VALUES (?, ?, ?)").run("ATIVOA", "Ativo A", 1_000);
+  db.prepare(`
+    INSERT INTO operations (id, wallet_id, ticker, side, quantity, unit_price_cents, total_value_cents, executed_at)
+    VALUES ('old-buy', 'wallet-alice', 'ATIVOA', 'BUY', 2, 1000, 2000, '2026-11-27T12:00:00.000Z')
+  `).run();
+
+  migrateDatabase(db);
+  migrateDatabase(db);
+
+  assert.equal(listOperations(db, "alice")[0].institution, "XP");
+  const sale = executeOperation(db, "alice", { ticker: "ATIVOA", quantity: 2, institution: "XP" }, "SELL");
+  assert.equal(sale.positionQuantity, 0);
 });
