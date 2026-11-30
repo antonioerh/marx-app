@@ -30,6 +30,40 @@ function migrateDatabase(db) {
       throw error;
     }
   }
+  ensureInvestmentSchema(db);
 }
 
-module.exports = { migrateDatabase };
+function operationColumns(db) {
+  return new Set(db.prepare("PRAGMA table_info(operations)").all().map(({ name }) => name));
+}
+
+/**
+ * Instituição por operação de ação e tabela de CDB. Idempotente: serve para bancos
+ * locais antigos e para o Turso, que não passa por migrateDatabase.
+ * Operações antigas ficam na XP, a instituição padrão.
+ */
+function ensureInvestmentSchema(db) {
+  if (!operationColumns(db).has("institution")) {
+    try {
+      db.exec("ALTER TABLE operations ADD COLUMN institution TEXT NOT NULL DEFAULT 'XP'");
+    } catch (error) {
+      // Outro processo pode ter adicionado a coluna ao mesmo tempo.
+      if (!operationColumns(db).has("institution")) throw error;
+    }
+  }
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS fixed_income_operations (
+      id TEXT PRIMARY KEY NOT NULL,
+      wallet_id TEXT NOT NULL REFERENCES wallets (id),
+      institution TEXT NOT NULL,
+      product TEXT NOT NULL DEFAULT 'CDB' CHECK (product IN ('CDB')),
+      side TEXT NOT NULL CHECK (side IN ('APPLY', 'REDEEM')),
+      amount_cents INTEGER NOT NULL CHECK (amount_cents > 0),
+      executed_at TEXT NOT NULL
+    ) STRICT;
+    CREATE INDEX IF NOT EXISTS idx_fixed_income_wallet_time
+      ON fixed_income_operations (wallet_id, executed_at, id);
+  `);
+}
+
+module.exports = { ensureInvestmentSchema, migrateDatabase };
