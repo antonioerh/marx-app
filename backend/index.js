@@ -2,6 +2,7 @@ const express = require("express");
 const { createApp } = require("./server");
 const { openTurso, assertDatabaseMode } = require("./db/turso");
 const { pitchQuotes } = require("./pitch");
+const { ensureInvestmentSchema } = require("./db/migrate");
 
 let api;
 const app = express();
@@ -12,6 +13,7 @@ app.use((req, res) => {
       const pitch = process.env.MARX_PITCH_DEMO === "1";
       db = openTurso();
       assertDatabaseMode(db, pitch);
+      ensureInvestmentSchema(db);
       api = createApp({
         database: db,
         allowLocalCors: false,
