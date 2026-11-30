@@ -57,8 +57,17 @@ test("posições usam custo médio e vendas não mudam o preço médio", () => {
     { ticker: "Y", side: "BUY", quantity: 2, unit_price_cents: 50, total_value_cents: 100 },
     { ticker: "Y", side: "SELL", quantity: 2, unit_price_cents: 60, total_value_cents: 120 },
   ]);
-  assert.deepEqual(positions.get("X"), { quantity: 15, costCents: 2250 });
-  assert.deepEqual(positions.get("Y"), { quantity: 0, costCents: 0 });
+  assert.deepEqual(positions.get("XP:X"), { ticker: "X", institution: "XP", quantity: 15, costCents: 2250 });
+  assert.deepEqual(positions.get("XP:Y"), { ticker: "Y", institution: "XP", quantity: 0, costCents: 0 });
+});
+
+test("posições da mesma ação ficam separadas por instituição", () => {
+  const positions = buildPositions([
+    { ticker: "X", side: "BUY", quantity: 2, unit_price_cents: 100, total_value_cents: 200, institution: "XP" },
+    { ticker: "X", side: "BUY", quantity: 3, unit_price_cents: 100, total_value_cents: 300, institution: "NU" },
+  ]);
+  assert.equal(positions.get("XP:X").quantity, 2);
+  assert.equal(positions.get("NU:X").quantity, 3);
 });
 
 test("carteira reflete compra e venda feitas pela API", async (t) => {
@@ -73,7 +82,10 @@ test("carteira reflete compra e venda feitas pela API", async (t) => {
   assert.equal((await api("/api/assets", { token })).body.assets.length, 5);
   const empty = await api("/api/wallet", { token });
   assert.equal(empty.status, 200);
-  assert.deepEqual(empty.body.totals, { positionsValueCents: 0, equityCents: 1_000_000, returnFraction: 0 });
+  assert.deepEqual(empty.body.totals, {
+    positionsValueCents: 0, cdbValueCents: 0, equityCents: 1_000_000, returnFraction: 0,
+  });
+  assert.deepEqual(empty.body.institutions.map((i) => [i.code, i.valueCents]), [["XP", 0], ["NU", 0], ["MP", 0]]);
   assert.deepEqual(empty.body.positions, []);
 
   assert.equal((await api("/api/operations/buy", { token, body: { ticker: "ATIVOA", quantity: 10 } })).status, 201);
@@ -86,6 +98,7 @@ test("carteira reflete compra e venda feitas pela API", async (t) => {
   assert.deepEqual(body.positions, [{
     ticker: "ATIVOA",
     name: "Ativo A (fictício)",
+    institution: "XP",
     quantity: 6,
     averagePriceCents: 2400,
     referencePriceCents: 3000,
@@ -95,6 +108,30 @@ test("carteira reflete compra e venda feitas pela API", async (t) => {
     dailyChangeFraction: -0.015,
   }]);
   assert.equal(body.totals.equityCents, 985_600 + 18_000);
+
+  // Diversificação: ação na Nubank e CDB (valor livre) no Mercado Pago.
+  assert.equal((await api("/api/operations/buy", { token, body: { ticker: "ATIVOA", quantity: 1, institution: "NU" } })).status, 201);
+  const sellWrongBank = await api("/api/operations/sell", { token, body: { ticker: "ATIVOA", quantity: 2, institution: "NU" } });
+  assert.equal(sellWrongBank.status, 409, "não vende na Nubank ações que estão na XP");
+  const apply = await api("/api/cdb/apply", { token, body: { institution: "MP", amountCents: 2_037 } });
+  assert.equal(apply.status, 201);
+  assert.equal(apply.body.operation.type, "CDB_APPLY");
+  assert.equal(apply.body.investedCents, 2_037);
+  assert.equal((await api("/api/cdb/redeem", { token, body: { institution: "XP", amountCents: 1 } })).status, 409);
+  assert.equal((await api("/api/cdb/apply", { token, body: { institution: "BANCOX", amountCents: 1 } })).status, 400);
+  assert.equal((await api("/api/cdb/apply", { token, body: { institution: "MP", amountCents: 10.5 } })).status, 400);
+  assert.equal((await api("/api/operations/buy", { token, body: { ticker: "ATIVOA", quantity: 0.5 } })).status, 400,
+    "ação só em quantidade inteira");
+
+  const diversified = (await api("/api/wallet", { token })).body;
+  assert.deepEqual(diversified.cdb, [{ institution: "MP", product: "CDB", investedCents: 2_037 }]);
+  assert.deepEqual(diversified.institutions.map((i) => [i.code, i.stocksCents, i.cdbCents]), [
+    ["XP", 18_000, 0], ["NU", 3_000, 0], ["MP", 0, 2_037],
+  ]);
+  assert.equal(diversified.wallet.cashBalanceCents, 985_600 - 3_000 - 2_037);
+  assert.equal(diversified.totals.equityCents, 985_600 + 18_000);
+  const history = (await api("/api/operations", { token })).body.operations;
+  assert.deepEqual(history.map((op) => op.type).sort(), ["BUY", "BUY", "CDB_APPLY", "SELL"]);
 
   db.prepare("UPDATE assets SET reference_price_cents = NULL WHERE ticker = 'ATIVOA'").run();
   const missingPrice = (await api("/api/wallet", { token })).body;
