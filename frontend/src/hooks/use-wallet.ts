@@ -1,10 +1,13 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useSessionToken } from "@/hooks/use-auth";
 import {
+  cdb,
   getAssets,
   getOperations,
   getWallet,
   trade,
+  type CdbInput,
+  type CdbSide,
   type TradeInput,
   type TradeSide,
 } from "@/lib/api/wallet";
@@ -48,6 +51,19 @@ export function useTrade() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: ({ side, ...input }: TradeInput & { side: TradeSide }) => trade(side, input),
+    onSuccess: () =>
+      Promise.all([
+        queryClient.invalidateQueries({ queryKey: walletKeys.summary }),
+        queryClient.invalidateQueries({ queryKey: walletKeys.operations }),
+      ]),
+  });
+}
+
+/** Aplicação ou resgate de CDB; ao concluir, recarrega saldo, posições e histórico. */
+export function useCdb() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ side, ...input }: CdbInput & { side: CdbSide }) => cdb(side, input),
     onSuccess: () =>
       Promise.all([
         queryClient.invalidateQueries({ queryKey: walletKeys.summary }),
